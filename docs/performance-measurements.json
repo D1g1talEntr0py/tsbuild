@@ -4705,6 +4705,948 @@
         }
       ],
       "tsbuild_phases": null
+    },
+    {
+      "timestamp": "2026-11-28T16:29:18.495Z",
+      "node": "v26.13.1",
+      "platform": "linux",
+      "memory_metric": "sampled_process_tree_rss",
+      "memory_sample_interval_ms": 5,
+      "scenarios": [
+        {
+          "id": "small",
+          "modules": 10,
+          "entries": 1
+        },
+        {
+          "id": "standard",
+          "modules": 100,
+          "entries": 1
+        },
+        {
+          "id": "large",
+          "modules": 500,
+          "entries": 1
+        },
+        {
+          "id": "multi-entry",
+          "modules": 100,
+          "entries": 10
+        }
+      ],
+      "full": [
+        {
+          "scenario": "small",
+          "tool": "tsbuild",
+          "wall_ms": 120,
+          "peak_rss_mb": 149.953125,
+          "output_kb": 12.4853515625
+        },
+        {
+          "scenario": "small",
+          "tool": "tsup --dts",
+          "wall_ms": 736,
+          "peak_rss_mb": 280.34765625,
+          "output_kb": 12.51953125
+        },
+        {
+          "scenario": "small",
+          "tool": "tsdown --dts",
+          "wall_ms": 572,
+          "peak_rss_mb": 264.00390625,
+          "output_kb": 13.974609375
+        },
+        {
+          "scenario": "small",
+          "tool": "unbuild --dts",
+          "wall_ms": 883,
+          "peak_rss_mb": 305.09765625,
+          "output_kb": 19.33984375
+        },
+        {
+          "scenario": "small",
+          "tool": "obuild --dts",
+          "wall_ms": 268,
+          "peak_rss_mb": 190.859375,
+          "output_kb": 11.6103515625
+        },
+        {
+          "scenario": "standard",
+          "tool": "tsbuild",
+          "wall_ms": 185,
+          "peak_rss_mb": 188.1875,
+          "output_kb": 124.7216796875
+        },
+        {
+          "scenario": "standard",
+          "tool": "tsup --dts",
+          "wall_ms": 1168,
+          "peak_rss_mb": 363.71484375,
+          "output_kb": 125.1953125
+        },
+        {
+          "scenario": "standard",
+          "tool": "tsdown --dts",
+          "wall_ms": 999,
+          "peak_rss_mb": 367.78125,
+          "output_kb": 139.7958984375
+        },
+        {
+          "scenario": "standard",
+          "tool": "unbuild --dts",
+          "wall_ms": 1363,
+          "peak_rss_mb": 366.44140625,
+          "output_kb": 193.01171875
+        },
+        {
+          "scenario": "standard",
+          "tool": "obuild --dts",
+          "wall_ms": 429,
+          "peak_rss_mb": 286.49609375,
+          "output_kb": 116.25
+        },
+        {
+          "scenario": "large",
+          "tool": "tsbuild",
+          "wall_ms": 409,
+          "peak_rss_mb": 302.5234375,
+          "output_kb": 623.9404296875
+        },
+        {
+          "scenario": "large",
+          "tool": "tsup --dts",
+          "wall_ms": 2619,
+          "peak_rss_mb": 667.32421875,
+          "output_kb": 626.3671875
+        },
+        {
+          "scenario": "large",
+          "tool": "tsdown --dts",
+          "wall_ms": 2168,
+          "peak_rss_mb": 516.234375,
+          "output_kb": 699.5732421875
+        },
+        {
+          "scenario": "large",
+          "tool": "unbuild --dts",
+          "wall_ms": 3596,
+          "peak_rss_mb": 765.4375,
+          "output_kb": 965.27734375
+        },
+        {
+          "scenario": "large",
+          "tool": "obuild --dts",
+          "wall_ms": 940,
+          "peak_rss_mb": 400.71484375,
+          "output_kb": 581.88671875
+        },
+        {
+          "scenario": "multi-entry",
+          "tool": "tsbuild",
+          "wall_ms": 200,
+          "peak_rss_mb": 187.41015625,
+          "output_kb": 136.6953125
+        },
+        {
+          "scenario": "multi-entry",
+          "tool": "tsup --dts",
+          "wall_ms": 1185,
+          "peak_rss_mb": 366.38671875,
+          "output_kb": 137.400390625
+        },
+        {
+          "scenario": "multi-entry",
+          "tool": "tsdown --dts",
+          "wall_ms": 947,
+          "peak_rss_mb": 397.95703125,
+          "output_kb": 149.44921875
+        },
+        {
+          "scenario": "multi-entry",
+          "tool": "unbuild --dts",
+          "wall_ms": 1715,
+          "peak_rss_mb": 485.32421875,
+          "output_kb": 194.8486328125
+        },
+        {
+          "scenario": "multi-entry",
+          "tool": "obuild --dts",
+          "wall_ms": 706,
+          "peak_rss_mb": 303.7265625,
+          "output_kb": 122.1669921875
+        }
+      ],
+      "no_dts": [
+        {
+          "scenario": "small",
+          "tool": "tsbuild (compilerOptions.declaration=false)",
+          "wall_ms": 103,
+          "peak_rss_mb": 143.7265625,
+          "output_kb": 5.3017578125
+        },
+        {
+          "scenario": "small",
+          "tool": "tsup",
+          "wall_ms": 382,
+          "peak_rss_mb": 164.57421875,
+          "output_kb": 5.3017578125
+        },
+        {
+          "scenario": "small",
+          "tool": "tsdown",
+          "wall_ms": 318,
+          "peak_rss_mb": 170.7265625,
+          "output_kb": 6.953125
+        },
+        {
+          "scenario": "small",
+          "tool": "unbuild",
+          "wall_ms": 644,
+          "peak_rss_mb": 242.53125,
+          "output_kb": 4.970703125
+        },
+        {
+          "scenario": "small",
+          "tool": "obuild",
+          "wall_ms": 204,
+          "peak_rss_mb": 187.265625,
+          "output_kb": 4.814453125
+        },
+        {
+          "scenario": "standard",
+          "tool": "tsbuild (compilerOptions.declaration=false)",
+          "wall_ms": 130,
+          "peak_rss_mb": 156.328125,
+          "output_kb": 53.1142578125
+        },
+        {
+          "scenario": "standard",
+          "tool": "tsup",
+          "wall_ms": 540,
+          "peak_rss_mb": 183.46484375,
+          "output_kb": 53.1142578125
+        },
+        {
+          "scenario": "standard",
+          "tool": "tsdown",
+          "wall_ms": 468,
+          "peak_rss_mb": 227.359375,
+          "output_kb": 69.6689453125
+        },
+        {
+          "scenario": "standard",
+          "tool": "unbuild",
+          "wall_ms": 965,
+          "peak_rss_mb": 298.28125,
+          "output_kb": 49.794921875
+        },
+        {
+          "scenario": "standard",
+          "tool": "obuild",
+          "wall_ms": 246,
+          "peak_rss_mb": 251.2265625,
+          "output_kb": 48.2822265625
+        },
+        {
+          "scenario": "large",
+          "tool": "tsbuild (compilerOptions.declaration=false)",
+          "wall_ms": 250,
+          "peak_rss_mb": 213.5390625,
+          "output_kb": 266.0048828125
+        },
+        {
+          "scenario": "large",
+          "tool": "tsup",
+          "wall_ms": 888,
+          "peak_rss_mb": 253.90625,
+          "output_kb": 266.0048828125
+        },
+        {
+          "scenario": "large",
+          "tool": "tsdown",
+          "wall_ms": 732,
+          "peak_rss_mb": 256.3046875,
+          "output_kb": 348.9775390625
+        },
+        {
+          "scenario": "large",
+          "tool": "unbuild",
+          "wall_ms": 2178,
+          "peak_rss_mb": 453.546875,
+          "output_kb": 249.404296875
+        },
+        {
+          "scenario": "large",
+          "tool": "obuild",
+          "wall_ms": 313,
+          "peak_rss_mb": 280.6640625,
+          "output_kb": 242.0439453125
+        },
+        {
+          "scenario": "multi-entry",
+          "tool": "tsbuild (compilerOptions.declaration=false)",
+          "wall_ms": 138,
+          "peak_rss_mb": 159.87890625,
+          "output_kb": 64.859375
+        },
+        {
+          "scenario": "multi-entry",
+          "tool": "tsup",
+          "wall_ms": 526,
+          "peak_rss_mb": 188.43359375,
+          "output_kb": 65.22265625
+        },
+        {
+          "scenario": "multi-entry",
+          "tool": "tsdown",
+          "wall_ms": 485,
+          "peak_rss_mb": 258.34375,
+          "output_kb": 79.234375
+        },
+        {
+          "scenario": "multi-entry",
+          "tool": "unbuild",
+          "wall_ms": 998,
+          "peak_rss_mb": 288.71875,
+          "output_kb": 51.1572265625
+        },
+        {
+          "scenario": "multi-entry",
+          "tool": "obuild",
+          "wall_ms": 549,
+          "peak_rss_mb": 242.7734375,
+          "output_kb": 54.2080078125
+        }
+      ],
+      "tsbuild_phases": null
+    },
+    {
+      "timestamp": "2026-11-29T10:06:35.902Z",
+      "node": "v26.13.1",
+      "platform": "linux",
+      "memory_metric": "sampled_process_tree_rss",
+      "memory_sample_interval_ms": 5,
+      "scenarios": [
+        {
+          "id": "small",
+          "modules": 10,
+          "entries": 1
+        },
+        {
+          "id": "standard",
+          "modules": 100,
+          "entries": 1
+        },
+        {
+          "id": "large",
+          "modules": 500,
+          "entries": 1
+        },
+        {
+          "id": "multi-entry",
+          "modules": 100,
+          "entries": 10
+        }
+      ],
+      "full": [
+        {
+          "scenario": "small",
+          "tool": "tsbuild",
+          "wall_ms": 122,
+          "peak_rss_mb": 150.71875,
+          "output_kb": 12.4853515625
+        },
+        {
+          "scenario": "small",
+          "tool": "tsup --dts",
+          "wall_ms": 759,
+          "peak_rss_mb": 279.78515625,
+          "output_kb": 12.51953125
+        },
+        {
+          "scenario": "small",
+          "tool": "tsdown --dts",
+          "wall_ms": 589,
+          "peak_rss_mb": 263.046875,
+          "output_kb": 13.974609375
+        },
+        {
+          "scenario": "small",
+          "tool": "unbuild --dts",
+          "wall_ms": 871,
+          "peak_rss_mb": 304.1953125,
+          "output_kb": 19.33984375
+        },
+        {
+          "scenario": "small",
+          "tool": "obuild --dts",
+          "wall_ms": 273,
+          "peak_rss_mb": 196.109375,
+          "output_kb": 11.6103515625
+        },
+        {
+          "scenario": "standard",
+          "tool": "tsbuild",
+          "wall_ms": 182,
+          "peak_rss_mb": 188.91015625,
+          "output_kb": 124.7216796875
+        },
+        {
+          "scenario": "standard",
+          "tool": "tsup --dts",
+          "wall_ms": 1198,
+          "peak_rss_mb": 362.3046875,
+          "output_kb": 125.1953125
+        },
+        {
+          "scenario": "standard",
+          "tool": "tsdown --dts",
+          "wall_ms": 1017,
+          "peak_rss_mb": 373.7265625,
+          "output_kb": 139.7958984375
+        },
+        {
+          "scenario": "standard",
+          "tool": "unbuild --dts",
+          "wall_ms": 1390,
+          "peak_rss_mb": 369.609375,
+          "output_kb": 193.01171875
+        },
+        {
+          "scenario": "standard",
+          "tool": "obuild --dts",
+          "wall_ms": 442,
+          "peak_rss_mb": 276.703125,
+          "output_kb": 116.25
+        },
+        {
+          "scenario": "large",
+          "tool": "tsbuild",
+          "wall_ms": 402,
+          "peak_rss_mb": 305.11328125,
+          "output_kb": 623.9404296875
+        },
+        {
+          "scenario": "large",
+          "tool": "tsup --dts",
+          "wall_ms": 2715,
+          "peak_rss_mb": 667.37890625,
+          "output_kb": 626.3671875
+        },
+        {
+          "scenario": "large",
+          "tool": "tsdown --dts",
+          "wall_ms": 2203,
+          "peak_rss_mb": 505.03515625,
+          "output_kb": 699.5732421875
+        },
+        {
+          "scenario": "large",
+          "tool": "unbuild --dts",
+          "wall_ms": 3715,
+          "peak_rss_mb": 769.51171875,
+          "output_kb": 965.27734375
+        },
+        {
+          "scenario": "large",
+          "tool": "obuild --dts",
+          "wall_ms": 940,
+          "peak_rss_mb": 392.20703125,
+          "output_kb": 581.88671875
+        },
+        {
+          "scenario": "multi-entry",
+          "tool": "tsbuild",
+          "wall_ms": 196,
+          "peak_rss_mb": 188.22265625,
+          "output_kb": 136.6953125
+        },
+        {
+          "scenario": "multi-entry",
+          "tool": "tsup --dts",
+          "wall_ms": 1226,
+          "peak_rss_mb": 363.1875,
+          "output_kb": 137.400390625
+        },
+        {
+          "scenario": "multi-entry",
+          "tool": "tsdown --dts",
+          "wall_ms": 951,
+          "peak_rss_mb": 382.234375,
+          "output_kb": 149.44921875
+        },
+        {
+          "scenario": "multi-entry",
+          "tool": "unbuild --dts",
+          "wall_ms": 1741,
+          "peak_rss_mb": 471.71484375,
+          "output_kb": 194.8486328125
+        },
+        {
+          "scenario": "multi-entry",
+          "tool": "obuild --dts",
+          "wall_ms": 715,
+          "peak_rss_mb": 316.390625,
+          "output_kb": 122.1669921875
+        }
+      ],
+      "no_dts": [
+        {
+          "scenario": "small",
+          "tool": "tsbuild (compilerOptions.declaration=false)",
+          "wall_ms": 105,
+          "peak_rss_mb": 144.421875,
+          "output_kb": 5.3017578125
+        },
+        {
+          "scenario": "small",
+          "tool": "tsup",
+          "wall_ms": 382,
+          "peak_rss_mb": 167.625,
+          "output_kb": 5.3017578125
+        },
+        {
+          "scenario": "small",
+          "tool": "tsdown",
+          "wall_ms": 315,
+          "peak_rss_mb": 173.5234375,
+          "output_kb": 6.953125
+        },
+        {
+          "scenario": "small",
+          "tool": "unbuild",
+          "wall_ms": 651,
+          "peak_rss_mb": 243.59375,
+          "output_kb": 4.970703125
+        },
+        {
+          "scenario": "small",
+          "tool": "obuild",
+          "wall_ms": 207,
+          "peak_rss_mb": 185.21484375,
+          "output_kb": 4.814453125
+        },
+        {
+          "scenario": "standard",
+          "tool": "tsbuild (compilerOptions.declaration=false)",
+          "wall_ms": 134,
+          "peak_rss_mb": 155.9375,
+          "output_kb": 53.1142578125
+        },
+        {
+          "scenario": "standard",
+          "tool": "tsup",
+          "wall_ms": 544,
+          "peak_rss_mb": 181.7734375,
+          "output_kb": 53.1142578125
+        },
+        {
+          "scenario": "standard",
+          "tool": "tsdown",
+          "wall_ms": 486,
+          "peak_rss_mb": 225.33203125,
+          "output_kb": 69.6689453125
+        },
+        {
+          "scenario": "standard",
+          "tool": "unbuild",
+          "wall_ms": 970,
+          "peak_rss_mb": 294.98046875,
+          "output_kb": 49.794921875
+        },
+        {
+          "scenario": "standard",
+          "tool": "obuild",
+          "wall_ms": 257,
+          "peak_rss_mb": 251.3828125,
+          "output_kb": 48.2822265625
+        },
+        {
+          "scenario": "large",
+          "tool": "tsbuild (compilerOptions.declaration=false)",
+          "wall_ms": 247,
+          "peak_rss_mb": 208.36328125,
+          "output_kb": 266.0048828125
+        },
+        {
+          "scenario": "large",
+          "tool": "tsup",
+          "wall_ms": 898,
+          "peak_rss_mb": 257.19140625,
+          "output_kb": 266.0048828125
+        },
+        {
+          "scenario": "large",
+          "tool": "tsdown",
+          "wall_ms": 744,
+          "peak_rss_mb": 258.8359375,
+          "output_kb": 348.9775390625
+        },
+        {
+          "scenario": "large",
+          "tool": "unbuild",
+          "wall_ms": 2253,
+          "peak_rss_mb": 447.33203125,
+          "output_kb": 249.404296875
+        },
+        {
+          "scenario": "large",
+          "tool": "obuild",
+          "wall_ms": 311,
+          "peak_rss_mb": 275.0703125,
+          "output_kb": 242.0439453125
+        },
+        {
+          "scenario": "multi-entry",
+          "tool": "tsbuild (compilerOptions.declaration=false)",
+          "wall_ms": 140,
+          "peak_rss_mb": 165.12890625,
+          "output_kb": 64.859375
+        },
+        {
+          "scenario": "multi-entry",
+          "tool": "tsup",
+          "wall_ms": 543,
+          "peak_rss_mb": 187.83984375,
+          "output_kb": 65.22265625
+        },
+        {
+          "scenario": "multi-entry",
+          "tool": "tsdown",
+          "wall_ms": 488,
+          "peak_rss_mb": 248.86328125,
+          "output_kb": 79.234375
+        },
+        {
+          "scenario": "multi-entry",
+          "tool": "unbuild",
+          "wall_ms": 996,
+          "peak_rss_mb": 290.44140625,
+          "output_kb": 51.1572265625
+        },
+        {
+          "scenario": "multi-entry",
+          "tool": "obuild",
+          "wall_ms": 563,
+          "peak_rss_mb": 256.01953125,
+          "output_kb": 54.2080078125
+        }
+      ],
+      "tsbuild_phases": null
+    },
+    {
+      "timestamp": "2026-11-29T11:57:01.848Z",
+      "node": "v26.13.1",
+      "platform": "linux",
+      "memory_metric": "sampled_process_tree_rss",
+      "memory_sample_interval_ms": 5,
+      "scenarios": [
+        {
+          "id": "small",
+          "modules": 10,
+          "entries": 1
+        },
+        {
+          "id": "standard",
+          "modules": 100,
+          "entries": 1
+        },
+        {
+          "id": "large",
+          "modules": 500,
+          "entries": 1
+        },
+        {
+          "id": "multi-entry",
+          "modules": 100,
+          "entries": 10
+        }
+      ],
+      "full": [
+        {
+          "scenario": "small",
+          "tool": "tsbuild",
+          "wall_ms": 120,
+          "peak_rss_mb": 151.27734375,
+          "output_kb": 12.4853515625
+        },
+        {
+          "scenario": "small",
+          "tool": "tsup --dts",
+          "wall_ms": 751,
+          "peak_rss_mb": 290.80078125,
+          "output_kb": 12.51953125
+        },
+        {
+          "scenario": "small",
+          "tool": "tsdown --dts",
+          "wall_ms": 582,
+          "peak_rss_mb": 268.96484375,
+          "output_kb": 13.974609375
+        },
+        {
+          "scenario": "small",
+          "tool": "unbuild --dts",
+          "wall_ms": 878,
+          "peak_rss_mb": 302.8359375,
+          "output_kb": 19.33984375
+        },
+        {
+          "scenario": "small",
+          "tool": "obuild --dts",
+          "wall_ms": 262,
+          "peak_rss_mb": 197.83203125,
+          "output_kb": 11.6103515625
+        },
+        {
+          "scenario": "standard",
+          "tool": "tsbuild",
+          "wall_ms": 184,
+          "peak_rss_mb": 192.97265625,
+          "output_kb": 124.7216796875
+        },
+        {
+          "scenario": "standard",
+          "tool": "tsup --dts",
+          "wall_ms": 1171,
+          "peak_rss_mb": 362.4375,
+          "output_kb": 125.1953125
+        },
+        {
+          "scenario": "standard",
+          "tool": "tsdown --dts",
+          "wall_ms": 1020,
+          "peak_rss_mb": 369.359375,
+          "output_kb": 139.7958984375
+        },
+        {
+          "scenario": "standard",
+          "tool": "unbuild --dts",
+          "wall_ms": 1425,
+          "peak_rss_mb": 370.08203125,
+          "output_kb": 193.01171875
+        },
+        {
+          "scenario": "standard",
+          "tool": "obuild --dts",
+          "wall_ms": 431,
+          "peak_rss_mb": 297.25390625,
+          "output_kb": 116.25
+        },
+        {
+          "scenario": "large",
+          "tool": "tsbuild",
+          "wall_ms": 408,
+          "peak_rss_mb": 307.2890625,
+          "output_kb": 623.9404296875
+        },
+        {
+          "scenario": "large",
+          "tool": "tsup --dts",
+          "wall_ms": 2683,
+          "peak_rss_mb": 663.8125,
+          "output_kb": 626.3671875
+        },
+        {
+          "scenario": "large",
+          "tool": "tsdown --dts",
+          "wall_ms": 2186,
+          "peak_rss_mb": 503.46875,
+          "output_kb": 699.5732421875
+        },
+        {
+          "scenario": "large",
+          "tool": "unbuild --dts",
+          "wall_ms": 3672,
+          "peak_rss_mb": 773.33984375,
+          "output_kb": 965.27734375
+        },
+        {
+          "scenario": "large",
+          "tool": "obuild --dts",
+          "wall_ms": 960,
+          "peak_rss_mb": 388.8671875,
+          "output_kb": 581.88671875
+        },
+        {
+          "scenario": "multi-entry",
+          "tool": "tsbuild",
+          "wall_ms": 200,
+          "peak_rss_mb": 193.921875,
+          "output_kb": 136.6953125
+        },
+        {
+          "scenario": "multi-entry",
+          "tool": "tsup --dts",
+          "wall_ms": 1191,
+          "peak_rss_mb": 367.5,
+          "output_kb": 137.400390625
+        },
+        {
+          "scenario": "multi-entry",
+          "tool": "tsdown --dts",
+          "wall_ms": 997,
+          "peak_rss_mb": 376.16015625,
+          "output_kb": 149.44921875
+        },
+        {
+          "scenario": "multi-entry",
+          "tool": "unbuild --dts",
+          "wall_ms": 1799,
+          "peak_rss_mb": 479.29296875,
+          "output_kb": 194.8486328125
+        },
+        {
+          "scenario": "multi-entry",
+          "tool": "obuild --dts",
+          "wall_ms": 741,
+          "peak_rss_mb": 326.39453125,
+          "output_kb": 122.1669921875
+        }
+      ],
+      "no_dts": [
+        {
+          "scenario": "small",
+          "tool": "tsbuild (compilerOptions.declaration=false)",
+          "wall_ms": 103,
+          "peak_rss_mb": 143.54296875,
+          "output_kb": 5.3017578125
+        },
+        {
+          "scenario": "small",
+          "tool": "tsup",
+          "wall_ms": 390,
+          "peak_rss_mb": 164.33984375,
+          "output_kb": 5.3017578125
+        },
+        {
+          "scenario": "small",
+          "tool": "tsdown",
+          "wall_ms": 322,
+          "peak_rss_mb": 173.12890625,
+          "output_kb": 6.953125
+        },
+        {
+          "scenario": "small",
+          "tool": "unbuild",
+          "wall_ms": 652,
+          "peak_rss_mb": 242.8984375,
+          "output_kb": 4.970703125
+        },
+        {
+          "scenario": "small",
+          "tool": "obuild",
+          "wall_ms": 214,
+          "peak_rss_mb": 190.859375,
+          "output_kb": 4.814453125
+        },
+        {
+          "scenario": "standard",
+          "tool": "tsbuild (compilerOptions.declaration=false)",
+          "wall_ms": 131,
+          "peak_rss_mb": 158.8125,
+          "output_kb": 53.1142578125
+        },
+        {
+          "scenario": "standard",
+          "tool": "tsup",
+          "wall_ms": 543,
+          "peak_rss_mb": 182.24609375,
+          "output_kb": 53.1142578125
+        },
+        {
+          "scenario": "standard",
+          "tool": "tsdown",
+          "wall_ms": 488,
+          "peak_rss_mb": 225.8515625,
+          "output_kb": 69.6689453125
+        },
+        {
+          "scenario": "standard",
+          "tool": "unbuild",
+          "wall_ms": 993,
+          "peak_rss_mb": 297.24609375,
+          "output_kb": 49.794921875
+        },
+        {
+          "scenario": "standard",
+          "tool": "obuild",
+          "wall_ms": 268,
+          "peak_rss_mb": 251.58984375,
+          "output_kb": 48.2822265625
+        },
+        {
+          "scenario": "large",
+          "tool": "tsbuild (compilerOptions.declaration=false)",
+          "wall_ms": 257,
+          "peak_rss_mb": 209.0546875,
+          "output_kb": 266.0048828125
+        },
+        {
+          "scenario": "large",
+          "tool": "tsup",
+          "wall_ms": 903,
+          "peak_rss_mb": 255.078125,
+          "output_kb": 266.0048828125
+        },
+        {
+          "scenario": "large",
+          "tool": "tsdown",
+          "wall_ms": 745,
+          "peak_rss_mb": 255.046875,
+          "output_kb": 348.9775390625
+        },
+        {
+          "scenario": "large",
+          "tool": "unbuild",
+          "wall_ms": 2200,
+          "peak_rss_mb": 444.390625,
+          "output_kb": 249.404296875
+        },
+        {
+          "scenario": "large",
+          "tool": "obuild",
+          "wall_ms": 326,
+          "peak_rss_mb": 280.9921875,
+          "output_kb": 242.0439453125
+        },
+        {
+          "scenario": "multi-entry",
+          "tool": "tsbuild (compilerOptions.declaration=false)",
+          "wall_ms": 140,
+          "peak_rss_mb": 161.49609375,
+          "output_kb": 64.859375
+        },
+        {
+          "scenario": "multi-entry",
+          "tool": "tsup",
+          "wall_ms": 532,
+          "peak_rss_mb": 187.09375,
+          "output_kb": 65.22265625
+        },
+        {
+          "scenario": "multi-entry",
+          "tool": "tsdown",
+          "wall_ms": 501,
+          "peak_rss_mb": 255.70703125,
+          "output_kb": 79.234375
+        },
+        {
+          "scenario": "multi-entry",
+          "tool": "unbuild",
+          "wall_ms": 993,
+          "peak_rss_mb": 295.7265625,
+          "output_kb": 51.1572265625
+        },
+        {
+          "scenario": "multi-entry",
+          "tool": "obuild",
+          "wall_ms": 566,
+          "peak_rss_mb": 262.515625,
+          "output_kb": 54.2080078125
+        }
+      ],
+      "tsbuild_phases": null
     }
   ]
 }
