@@ -4,7 +4,7 @@ import { Files } from '../files';
 import { closeOnExit } from './close-on-exit';
 import { PerformanceObserver, performance, type PerformanceEntryList } from 'node:perf_hooks';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { BuildOutputStyle } from '../build-output-style';
+import { BuildOutputStyle, buildOutputStyles, isBuildOutputStyle } from '../build-output-style';
 import { PerformancePhase } from '../performance-phase';
 import type { PerformanceMeasureOptions, DetailedPerformanceEntry, Closable, WrittenFile, MethodFunction, PerformanceSubStep } from '../@types';
 
@@ -22,11 +22,17 @@ const buildPhaseMeasurements = new AsyncLocalStorage<BuildPerformanceContext>();
  * @param outputStyle - The configured build report style.
  * @param interactive - Whether the report may prompt for keyboard input (only while the process is kept alive, e.g. watch mode).
  */
-function setBuildOutputStyle(outputStyle: BuildOutputStyle, interactive = false): void {
+function setBuildOutputStyle(outputStyle: unknown, interactive = false): void {
 	const buildContext = buildPhaseMeasurements.getStore();
 
 	if (buildContext !== undefined) {
-		buildContext.outputStyle = outputStyle;
+		if (outputStyle === undefined || isBuildOutputStyle(outputStyle)) {
+			buildContext.outputStyle = outputStyle ?? BuildOutputStyle.SUMMARY;
+		} else {
+			const invalidValue = outputStyle !== null && (typeof outputStyle === 'object' || typeof outputStyle === 'function') ? typeof outputStyle : String(outputStyle);
+			Logger.warn(`Invalid build report style: ${invalidValue}. Valid values: ${buildOutputStyles.join(', ')}. Falling back to "${BuildOutputStyle.SUMMARY}".`);
+			buildContext.outputStyle = BuildOutputStyle.SUMMARY;
+		}
 		buildContext.interactive = interactive;
 	}
 }

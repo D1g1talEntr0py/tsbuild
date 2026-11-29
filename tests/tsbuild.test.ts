@@ -114,6 +114,51 @@ describe('tsbuild CLI', () => {
 			expect(process.exitCode).toBeUndefined();
 		});
 
+		it.each([
+			{ source: 'cli', outputStyle: 'invalid', display: 'invalid' },
+			{ source: 'tsconfig', outputStyle: 'invalid', display: 'invalid' },
+			{ source: 'tsconfig', outputStyle: null, display: 'null' }
+		] as const)('builds with a warning and summary output for an invalid $source style', async ({ source, outputStyle, display }) => {
+			const { dir, cleanup: c } = await TestHelper.createTempProject({
+				files: { 'src/index.ts': 'export const value = 1;' },
+				tsconfig: { tsbuild: { clean: false, ...(source === 'tsconfig' ? { outputStyle } : {}) } }
+			});
+			cleanup = c;
+
+			process.argv = [ 'node', 'tsbuild', '-p', dir, ...(source === 'cli' ? [ '--outputStyle', String(outputStyle) ] : []) ];
+			process.exitCode = undefined;
+
+			// @ts-expect-error - temp module created at runtime for cache busting
+			await import('../src/tsbuild.temp');
+			const { flushPerformanceLog } = await import('../src/decorators/performance-logger');
+			flushPerformanceLog();
+
+			await expect(access(join(dir, 'dist/index.js'))).resolves.toBeUndefined();
+			expect(process.exitCode).toBeUndefined();
+			expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining(`Invalid build report style: ${display}`));
+			expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringMatching(/\b\d+ steps\b/));
+		});
+
+		it('uses a valid CLI style without warning about an overridden config value', async () => {
+			const { dir, cleanup: c } = await TestHelper.createTempProject({
+				files: { 'src/index.ts': 'export const value = 1;' },
+				tsconfig: { tsbuild: { clean: false, outputStyle: 'invalid' } }
+			});
+			cleanup = c;
+			process.argv = [ 'node', 'tsbuild', '-p', dir, '--outputStyle', 'detailed' ];
+			process.exitCode = undefined;
+
+			// @ts-expect-error - temp module created at runtime for cache busting
+			await import('../src/tsbuild.temp');
+			const { flushPerformanceLog } = await import('../src/decorators/performance-logger');
+			flushPerformanceLog();
+
+			await expect(access(join(dir, 'dist/index.js'))).resolves.toBeUndefined();
+			expect(consoleLogSpy).not.toHaveBeenCalledWith(expect.stringContaining('Invalid build report style:'));
+			expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('BUILD'));
+			expect(process.exitCode).toBeUndefined();
+		});
+
 		it.each(['cli', 'tsconfig'] as const)('checks a real project without emitting when noEmit comes from %s', async (source) => {
 			const { dir, cleanup: c } = await TestHelper.createTempProject({
 				files: { 'src/index.ts': 'export const value: number = 1;' },
@@ -176,7 +221,7 @@ describe('tsbuild CLI', () => {
 
 			expect(buildSpy).toHaveBeenCalledOnce();
 			expect(closeSpy).not.toHaveBeenCalled();
-			expect(constructorSpy).toHaveBeenCalledExactlyOnceWith(directory, {}, { watch: true, minify: false });
+			expect(constructorSpy).toHaveBeenCalledExactlyOnceWith(directory, { cli: { watch: true, minify: false } });
 			expect(process.exitCode).toBeUndefined();
 		});
 
@@ -189,7 +234,7 @@ describe('tsbuild CLI', () => {
 
 			expect(buildSpy).toHaveBeenCalledOnce();
 			expect(closeSpy).toHaveBeenCalledOnce();
-			expect(constructorSpy).toHaveBeenCalledExactlyOnceWith(process.cwd(), {}, { watch: false, minify: false });
+			expect(constructorSpy).toHaveBeenCalledExactlyOnceWith(undefined, { cli: { watch: false, minify: false } });
 			expect(process.exitCode).toBeUndefined();
 		});
 
@@ -203,7 +248,7 @@ describe('tsbuild CLI', () => {
 			expect(buildSpy).toHaveBeenCalledOnce();
 			expect(closeSpy).toHaveBeenCalledOnce();
 			expect(buildSpy).toHaveBeenCalledExactlyOnceWith();
-			expect(constructorSpy).toHaveBeenCalledExactlyOnceWith(directory, {}, { watch: false, minify: false });
+			expect(constructorSpy).toHaveBeenCalledExactlyOnceWith(directory, { cli: { watch: false, minify: false } });
 			expect(process.exitCode).toBeUndefined();
 		});
 
@@ -217,7 +262,7 @@ describe('tsbuild CLI', () => {
 
 			expect(buildSpy).toHaveBeenCalledOnce();
 			expect(closeSpy).not.toHaveBeenCalled();
-			expect(constructorSpy).toHaveBeenCalledExactlyOnceWith(directory, {}, { watch: true, minify: true });
+			expect(constructorSpy).toHaveBeenCalledExactlyOnceWith(directory, { cli: { watch: true, minify: true } });
 			expect(process.exitCode).toBeUndefined();
 		});
 
@@ -228,7 +273,7 @@ describe('tsbuild CLI', () => {
 			// @ts-expect-error - temp module created at runtime for cache busting
 			await import('../src/tsbuild.temp');
 
-			expect(constructorSpy).toHaveBeenCalledExactlyOnceWith(directory, {}, { watch: false, minify: false, outputStyle: 'detailed' });
+			expect(constructorSpy).toHaveBeenCalledExactlyOnceWith(directory, { cli: { watch: false, minify: false, outputStyle: 'detailed' } });
 			expect(process.exitCode).toBeUndefined();
 		});
 
@@ -236,6 +281,7 @@ describe('tsbuild CLI', () => {
 			process.argv = ['node', 'tsbuild', '-p', directory, flag];
 			process.exitCode = undefined;
 
+			// @ts-expect-error - temp module created at runtime for cache busting
 			await expect(import('../src/tsbuild.temp')).rejects.toThrow();
 			expect(constructorSpy).not.toHaveBeenCalled();
 		});
@@ -249,7 +295,7 @@ describe('tsbuild CLI', () => {
 
 			expect(buildSpy).toHaveBeenCalledExactlyOnceWith();
 			expect(closeSpy).toHaveBeenCalledOnce();
-			expect(constructorSpy).toHaveBeenCalledExactlyOnceWith(directory, { compilerOptions: { noEmit: true } }, { watch: false, minify: false });
+			expect(constructorSpy).toHaveBeenCalledExactlyOnceWith(directory, { cli: { watch: false, minify: false, noEmit: true } });
 			expect(process.exitCode).toBeUndefined();
 		});
 

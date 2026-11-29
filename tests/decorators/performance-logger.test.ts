@@ -271,6 +271,26 @@ describe('logPerformance', () => {
 		expect(buildReportSpy).toHaveBeenCalledWith(expect.objectContaining({ style: 'detailed' }));
 	});
 
+	it.each([
+		{ outputStyle: 'invalid', display: 'invalid' },
+		{ outputStyle: null, display: 'null' },
+		{ outputStyle: { toString: null, valueOf: null }, display: 'object' }
+	])('warns and uses the default report for invalid style $display', async ({ outputStyle, display }) => {
+		const { setBuildOutputStyle, flushPerformanceLog } = await import('src/decorators/performance-logger');
+		const { Logger } = await import('src/logger');
+		const warn = vi.spyOn(Logger, 'warn').mockImplementation(() => {});
+		class BuildRunner {
+			@logPerformance(PerformancePhase.BUILD)
+			run(): void { setBuildOutputStyle(outputStyle) }
+		}
+
+		new BuildRunner().run();
+		flushPerformanceLog();
+
+		expect(buildReportSpy).toHaveBeenCalledWith(expect.objectContaining({ style: 'summary' }));
+		expect(warn).toHaveBeenCalledExactlyOnceWith(`Invalid build report style: ${display}. Valid values: dashboard, pipeline, artifacts, summary, detailed. Falling back to "summary".`);
+	});
+
 	it('reports builds as non-interactive unless requested', async () => {
 		const { setBuildOutputStyle } = await import('src/decorators/performance-logger');
 		class BuildRunner {

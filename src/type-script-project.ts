@@ -4,13 +4,12 @@ import { API } from 'typescript/sync';
 import { Logger } from './logger';
 import { alwaysUndefined, PerformancePhase, defaultOutDirectory, toEsTarget } from './constants';
 import { TextFormat } from './text-formatter';
-import { BuildOutputStyle } from './build-output-style';
 import { bundleDeclarations } from './dts/declaration-bundler';
 import { closeOnExit } from './decorators/close-on-exit';
 import { flushPerformanceLog, logPerformance, setBuildOutputStyle } from './decorators/performance-logger';
 import { BuildError, ConfigurationError } from './errors';
 import { dedupeDiagnostics, handleTypeErrors } from './project/diagnostics';
-import { defaultCommandLineOptions, resolveConfiguration } from './project/configuration';
+import { resolveConfiguration } from './project/configuration';
 import { OutputPathValidator } from './project/output-paths';
 import { EsbuildRunner } from './project/esbuild-runner';
 import { CompilationContext } from './project/compilation-context';
@@ -20,10 +19,10 @@ import { FileManager } from './file-manager';
 import { processManager } from './process-manager';
 import { normalizeEntryPoints, resolveEntryPoints, updateEntryPoints } from './entry-points';
 import type { SourceDeclaration } from './dts/@types';
-import type { CommandLineOptions, Closable, ProjectBuildConfiguration, TypeScriptConfiguration, TypeScriptOptions, WrittenFile, AbsolutePath, RelativePath, Path, EntryPoints, PendingFileChange, VoidFunction } from './@types';
+import type { Closable, ProjectBuildConfiguration, TypeScriptConfiguration, ProjectOptions, WrittenFile, AbsolutePath, RelativePath, Path, EntryPoints, PendingFileChange, VoidFunction } from './@types';
 
-const tsLogo = TextFormat.bgBlue(TextFormat.bold(TextFormat.whiteBright(' TS ')));
 const defaultCloseTimeoutMs = 5000;
+const tsLogo = TextFormat.bgBlue(TextFormat.bold(TextFormat.whiteBright(' TS ')));
 
 /**
  * Unwraps a disposal stack failure chain, where each later failure wraps the earlier ones as `suppressed`.
@@ -63,16 +62,15 @@ export class TypeScriptProject implements Closable, AsyncDisposable {
 	/**
 	 * Creates a TypeScript project and prepares it for building/bundling.
 	 * @param directory - Project root directory (defaults to current working directory)
-	 * @param options - Project options to merge with tsconfig.json
-	 * @param cliOptions - CLI-only runtime options
+	 * @param options - Project options to merge with tsconfig.json, plus CLI-only runtime options in `cli`
 	 */
-	constructor(directory: string | AbsolutePath = process.cwd(), options: TypeScriptOptions = {}, cliOptions: CommandLineOptions = defaultCommandLineOptions) {
+	constructor(directory: string | AbsolutePath = process.cwd(), options: ProjectOptions = {}) {
 		this.#directory = Paths.absolute(directory);
 
 		try {
 			// The API starts its compiler process lazily, on the first request
 			this.#api = this.#resources.use(new API({ cwd: this.#directory }));
-			this.#configuration = resolveConfiguration(this.#api, this.#directory, options, cliOptions);
+			this.#configuration = resolveConfiguration(this.#api, this.#directory, options);
 
 			const { rootNames, projectReferences, configFileParsingDiagnostics, tsbuild: { entryPoints, ...tsbuildOptions }, compilerOptions: { target, outDir } } = this.#configuration;
 
@@ -115,7 +113,7 @@ export class TypeScriptProject implements Closable, AsyncDisposable {
 		if (this.#activeBuilds++ === 0) { this.#buildCompletion = new Promise<void>((resolve) => this.#resolveBuildCompletion = resolve) }
 
 		Logger.header(`${tsLogo} tsbuild v${import.meta.env?.tsbuild_version ?? process.env['npm_package_version']}`);
-		setBuildOutputStyle(this.#configuration.tsbuild.outputStyle ?? BuildOutputStyle.SUMMARY, this.#buildConfiguration.watch.enabled);
+		setBuildOutputStyle(this.#configuration.tsbuild.outputStyle, this.#buildConfiguration.watch.enabled);
 
 		try {
 			const cleanEnabled = await this.#resolveBuildPlan();

@@ -71,7 +71,7 @@
           "default": true
         },
         "outputStyle": {
-          "description": "Build report layout. Defaults to 'summary'.",
+          "description": "Build report layout. Defaults to 'summary'; an invalid effective value produces a warning and uses the default.",
           "type": "string",
           "enum": ["dashboard", "pipeline", "artifacts", "summary", "detailed"],
           "markdownEnumDescriptions": [

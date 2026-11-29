@@ -8,14 +8,11 @@ import { Json } from '../json';
 import { Logger } from '../logger';
 import { diagnosticsHost } from './diagnostics';
 import { ConfigurationError } from '../errors';
-import { BuildOutputStyle, buildOutputStyles, isBuildOutputStyle } from '../build-output-style';
 import { compilerOptionOverrides, defaultSourceDirectory, defaultOutDirectory, defaultEntryPoint, defaultEntryFile, Platform, Encoding } from '../constants';
 import { type PackageJson, inferEntryPoints, normalizeEntryPoints } from '../entry-points';
 import type { API } from 'typescript/sync';
-import type { AbsolutePath, RelativePath, CommandLineOptions, TypeScriptOptions, TypeScriptConfiguration, ReadConfigResult, EntryPoints, JsonString, BuildConfiguration } from '../@types';
-
-/** Default CLI-only runtime options for project construction. */
-export const defaultCommandLineOptions: CommandLineOptions = { watch: false, minify: false };
+import type { BuildOutputStyle } from '../build-output-style';
+import type { AbsolutePath, RelativePath, ProjectOptions, TypeScriptConfiguration, ReadConfigResult, EntryPoints, JsonString } from '../@types';
 
 const domPredicate = (lib: string) => [ 'DOM', 'LIB.DOM.D.TS' ].includes(lib.toUpperCase());
 const jsonTsbuildKeys = [ 'entryPoints', 'platform', 'bundle', 'clean', 'outputStyle', 'packages', 'external', 'noExternal', 'dts', 'env', 'sourceMap', 'splitting', 'banner', 'footer', 'plugins', 'iife' ] as const;
@@ -123,49 +120,37 @@ function validateJsonTsbuildConfiguration(tsbuild: unknown) {
  * Resolves configuration by merging options with tsconfig.json.
  * @param api - TypeScript API session used to read and parse the configuration
  * @param directory - Project root directory
- * @param typeScriptOptions - Partial TypeScript options to merge
- * @param options - Command-line options
- * @param options.minify - Minify output
- * @param options.watch - Watch mode
+ * @param options - Project options to merge, including CLI-only runtime options in `cli`
  * @returns Resolved configuration and TypeScript parser results
  */
-export function resolveConfiguration(api: API, directory: AbsolutePath, typeScriptOptions: TypeScriptOptions, { minify, watch, outputStyle }: CommandLineOptions): TypeScriptConfiguration {
+export function resolveConfiguration(api: API, directory: AbsolutePath, { cli: { minify = false, watch = false, noEmit, outputStyle } = {}, ...typeScriptOptions }: ProjectOptions): TypeScriptConfiguration {
 	const configFile = findConfigFile(directory) ?? Paths.join(directory, './tsconfig.json');
 	const configResult = api.readConfigFile(configFile) as ReadConfigResult;
 	const { target: apiTarget, ...apiCompilerOptions } = typeScriptOptions.compilerOptions ?? {};
 
-	if (configResult.error !== undefined) {
-		throw new ConfigurationError(formatDiagnostics([configResult.error], diagnosticsHost));
-	}
+	if (configResult.error !== undefined) { throw new ConfigurationError(formatDiagnostics([configResult.error], diagnosticsHost)) }
 
 	validateJsonTsbuildConfiguration(configResult.config.tsbuild);
 
-	if (outputStyle !== undefined && !isBuildOutputStyle(outputStyle)) {
-		throw new ConfigurationError(`Invalid value for "--outputStyle": ${String(outputStyle)}. Valid values: ${buildOutputStyles.join(', ')}`);
-	}
-
-	for (const outputStyle of [ configResult.config.tsbuild?.outputStyle, typeScriptOptions.tsbuild?.outputStyle ]) {
-		if (outputStyle !== undefined && !isBuildOutputStyle(outputStyle)) {
-			throw new ConfigurationError(`Invalid value for "tsbuild.outputStyle": ${String(outputStyle)}. Valid values: ${buildOutputStyles.join(', ')}`);
-		}
-	}
-
-	const bundle = typeScriptOptions.tsbuild?.bundle ?? configResult.config.tsbuild?.bundle ?? true;
-	const { lib } = api.parseJsonConfigFileContent({ ...configResult.config, compilerOptions: { ...configResult.config.compilerOptions, ...apiCompilerOptions } }, { configFileName: configFile }).options;
-	const platform = typeScriptOptions.tsbuild?.platform ?? configResult.config.tsbuild?.platform ?? (lib?.some(domPredicate) ? Platform.BROWSER : Platform.NODE);
-	const noExternal = typeScriptOptions.tsbuild?.noExternal ?? configResult.config.tsbuild?.noExternal ?? [];
-	const hasExplicitEntryPoints = typeScriptOptions.tsbuild?.entryPoints !== undefined || configResult.config.tsbuild?.entryPoints !== undefined;
+	// Options are merged once with precedence API > tsconfig.json; CLI options are applied in the build configuration below
+	const tsbuild = { ...configResult.config.tsbuild, ...typeScriptOptions.tsbuild, dts: { ...configResult.config.tsbuild?.dts, ...typeScriptOptions.tsbuild?.dts } };
+	const compilerOptions = { outDir: defaultOutDirectory, noEmit: false, sourceMap: false, ...configResult.config.compilerOptions, ...apiCompilerOptions, ...(noEmit !== undefined && { noEmit }) };
+	// Resolve relative to the requested project directory even when the config was found in an ancestor; TypeScript still needs a config file name to accept `incremental`
+	const { options, fileNames, errors } = api.parseJsonConfigFileContent({ ...configResult.config, compilerOptions }, { configFileName: Paths.join(directory, Paths.baseName(configFile)) });
+	const bundle = tsbuild.bundle ?? true;
+	const platform = tsbuild.platform ?? (options.lib?.some(domPredicate) ? Platform.BROWSER : Platform.NODE);
+	const noExternal = tsbuild.noExternal ?? [];
 
 	// When no entry points are explicitly configured, infer them from package.json (bundled or not)
 	let inferredEntryPoints: EntryPoints<RelativePath> | undefined;
-	if (!hasExplicitEntryPoints) {
+	if (tsbuild.entryPoints === undefined) {
 		const packageJsonPath = Paths.join(directory, 'package.json');
 		const packageJsonContent = readOptionalJsonFile<PackageJson>(packageJsonPath);
 
 		if (packageJsonContent) {
 			try {
 				const pkgJson = Json.parse<PackageJson>(packageJsonContent);
-				const outDir = typeScriptOptions.compilerOptions?.outDir ?? configResult.config.compilerOptions?.outDir ?? defaultOutDirectory;
+				const outDir = compilerOptions.outDir;
 
 				inferredEntryPoints = inferEntryPoints(pkgJson, outDir);
 				if ((pkgJson.exports !== undefined || pkgJson.bin !== undefined || pkgJson.main !== undefined || pkgJson.module !== undefined) && inferredEntryPoints === undefined) {
@@ -177,63 +162,38 @@ export function resolveConfiguration(api: API, directory: AbsolutePath, typeScri
 		}
 	}
 
-	const defaultTsbuildConfig: BuildConfiguration = {
+	const dts = { resolve: platform !== Platform.NODE, entryPoints: bundle ? undefined : [], ...tsbuild.dts };
+	const buildConfiguration = {
 		splitting: bundle,
-		minify,
 		bundle,
-		sourceMap: typeScriptOptions.compilerOptions?.sourceMap ?? configResult.config.compilerOptions?.sourceMap ?? false,
+		sourceMap: compilerOptions.sourceMap,
 		noExternal,
-		packages: noExternal.length > 0 ? undefined : (platform === Platform.BROWSER ? 'bundle' : 'external'),
+		packages: noExternal.length > 0 ? undefined : (platform === Platform.BROWSER ? 'bundle' as const : 'external' as const),
 		platform,
-		dts: { resolve: platform !== Platform.NODE, entryPoints: bundle ? undefined : [] },
-		watch: { enabled: watch, recursive: true, emitInitial: false, persistent: true, renameTimeout: 150 },
-		entryPoints: inferredEntryPoints ?? (bundle ? { [defaultEntryPoint]: defaultEntryFile } : { src: defaultSourceDirectory })
+		entryPoints: inferredEntryPoints ?? (bundle ? { [defaultEntryPoint]: defaultEntryFile } : { src: defaultSourceDirectory }),
+		...tsbuild,
+		minify,
+		outputStyle: (outputStyle ?? tsbuild.outputStyle) as BuildOutputStyle,
+		dts,
+		watch: { enabled: watch, recursive: true, emitInitial: false, persistent: true, renameTimeout: 150 }
 	};
 
-	const baseConfig = {
-		...configResult.config,
-		clean: typeScriptOptions.tsbuild?.clean ?? configResult.config.tsbuild?.clean ?? true,
-		tsbuild: {
-			...defaultTsbuildConfig,
-			...configResult.config.tsbuild,
-			...typeScriptOptions.tsbuild,
-			outputStyle: outputStyle ?? typeScriptOptions.tsbuild?.outputStyle ?? configResult.config.tsbuild?.outputStyle ?? BuildOutputStyle.SUMMARY,
-			dts: { ...defaultTsbuildConfig.dts, ...configResult.config.tsbuild?.dts, ...typeScriptOptions.tsbuild?.dts },
-			watch: defaultTsbuildConfig.watch
-		},
-		compilerOptions: {
-			...{ outDir: defaultOutDirectory, noEmit: false, sourceMap: false, lib: [] },
-			...configResult.config.compilerOptions,
-			...apiCompilerOptions,
-			// Auto-inject 'node' only on Node platform — browser/neutral builds shouldn't pay the cost of loading @types/node (~3 MB of declarations).
-			// Users can still opt in by listing 'node' explicitly in their tsconfig types array.
-			types: (() => {
-				const typesSet = new Set<string>();
-
-				if (platform === Platform.NODE) { typesSet.add('node') }
-
-				for (const t of configResult.config.compilerOptions?.types ?? []) { typesSet.add(t) }
-
-				for (const t of typeScriptOptions.compilerOptions?.types ?? []) { typesSet.add(t) }
-
-				return Array.from(typesSet);
-			})()
-		}
-	};
-
-	// Resolve relative to the requested project directory even when the config was found in an ancestor; TypeScript still needs a config file name to accept `incremental`
-	const { options, fileNames, errors } = api.parseJsonConfigFileContent(baseConfig, { configFileName: Paths.join(directory, Paths.baseName(configFile)) });
+	// Auto-inject 'node' only on Node platform — browser/neutral builds shouldn't pay the cost of loading @types/node (~3 MB of declarations).
+	// Users can still opt in by listing 'node' explicitly in their tsconfig types array.
+	const types = [ ...new Set([ ...(platform === Platform.NODE ? [ 'node' ] : []), ...(configResult.config.compilerOptions?.types ?? []), ...(apiCompilerOptions.types ?? []) ]) ];
 	const rootDir = options.rootDir ?? commonSourceDirectory(fileNames);
 
 	// Build final configuration with all required fields
 	// Note: compilerOptionOverrides must be spread last to ensure they take precedence
 	return {
-		...baseConfig,
-		tsbuild: { ...baseConfig.tsbuild, entryPoints: normalizeEntryPoints(baseConfig.tsbuild.entryPoints) },
+		...configResult.config,
+		clean: tsbuild.clean ?? true,
+		tsbuild: { ...buildConfiguration, entryPoints: normalizeEntryPoints(buildConfiguration.entryPoints) },
 		compilerOptions: {
 			...options,
 			target: apiTarget ?? options.target ?? ScriptTarget.ESNext,
-			lib: lib ?? options.lib,
+			lib: options.lib ?? [],
+			types,
 			...(rootDir === undefined ? {} : { rootDir: toRootedDirectoryPath(rootDir, undefined) }),
 			...compilerOptionOverrides
 		},

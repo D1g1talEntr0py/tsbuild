@@ -411,7 +411,7 @@ By default, bare specifiers (e.g., `lodash`) are treated as external when `platf
 
 **Note:** All `compilerOptions` (including `target`, `outDir`, `module`, `strict`, `paths`, etc.) come from `tsconfig.json` and are not duplicated in the `tsbuild` section. `--watch` and `--minify` are runtime-only CLI/programmatic options and are not part of the `tsbuild` config shape. Putting them in `tsconfig.json` produces a configuration error with the matching CLI flag guidance.
 
-`outputStyle` controls the terminal build report and defaults to `"summary"` (design 4). Choose `"dashboard"` (1), `"pipeline"` (2), `"artifacts"` (3), or `"detailed"` (5) to use another layout. Summary output lists up to five files and notes how many were omitted; builds never wait for input. In watch mode in an interactive terminal, the note becomes a `Press M for more` prompt: press `M` to show the remaining files and repeat the build summary below them; any other key, or the next rebuild, dismisses it. Use `"detailed"` to list every output. The blue TypeScript header is shared by every style.
+`outputStyle` controls the terminal build report and defaults to `"summary"` (design 4). After CLI, API, and tsconfig options are merged, an invalid value produces a warning and uses the default. Choose `"dashboard"` (1), `"pipeline"` (2), `"artifacts"` (3), or `"detailed"` (5) to use another layout. Summary output lists up to five files and notes how many were omitted; builds never wait for input. In watch mode in an interactive terminal, the note becomes a `Press M for more` prompt: press `M` to show the remaining files and repeat the build summary below them; any other key, or the next rebuild, dismisses it. Use `"detailed"` to list every output.
 
 ### Environment Variables
 

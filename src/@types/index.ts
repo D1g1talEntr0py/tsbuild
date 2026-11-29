@@ -162,9 +162,11 @@ type PluginDescriptor = PluginSpecifier | [PluginSpecifier, Record<string, unkno
 
 type PluginFactory = (options: Record<string, unknown> | undefined) => unknown;
 
+/** Command-line options; unset values defer to the project configuration. */
 type CommandLineOptions = {
-	watch: boolean;
-	minify: boolean;
+	watch?: boolean;
+	minify?: boolean;
+	noEmit?: boolean;
 	outputStyle?: string;
 };
 
@@ -179,15 +181,16 @@ type ProjectBuildConfiguration = Expand<Readonly<Modify<BuildConfiguration, { en
 	sourceMap: boolean | 'inline' | 'external' | 'both'
 }>>;
 
-type TypeScriptCompilerOptions = Modify<Pick<CompilerOptions, KnownKeys<CompilerOptions>>, { target?: ScriptTarget }>;
-
 /** Compiler options accepted programmatically; like `tsconfig.json`, path options are plain strings resolved against the config directory */
-type TypeScriptCompilerOptionsInput = Modify<TypeScriptCompilerOptions, { declarationDir?: string; outDir?: string; rootDir?: string; rootDirs?: string[]; typeRoots?: string[]; tsBuildInfoFile?: string; project?: string; configFilePath?: string }>;
+type TypeScriptCompilerOptions = Modify<Pick<CompilerOptions, KnownKeys<CompilerOptions>>, { target?: ScriptTarget; declarationDir?: string; outDir?: string; rootDir?: string; rootDirs?: string[]; typeRoots?: string[]; tsBuildInfoFile?: string; project?: string; configFilePath?: string }>;
 
 type TypeScriptOptions = {
-	compilerOptions?: TypeScriptCompilerOptionsInput;
+	compilerOptions?: TypeScriptCompilerOptions;
 	tsbuild?: BuildOptions;
 };
+
+/** Options accepted by the `TypeScriptProject` constructor */
+type ProjectOptions = Expand<TypeScriptOptions & { cli?: CommandLineOptions }>;
 
 /** Cached declaration file with pre-processed code and extracted references */
 type CachedDeclaration = {
@@ -259,6 +262,7 @@ export type {
 	ReadConfigResult,
 	EntryPoints,
 	TypeScriptOptions,
+	ProjectOptions,
 	TypeScriptConfiguration,
 	ProjectBuildConfiguration,
 	BuildConfiguration,

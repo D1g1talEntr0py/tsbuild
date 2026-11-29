@@ -1,7 +1,7 @@
 import { TextFormat } from './text-formatter';
 import { dataUnits, newLine, PerformancePhase } from './constants';
 import { Files } from './files';
-import type { BuildOutputStyle } from './build-output-style';
+import { BuildOutputStyle } from './build-output-style';
 import type { LogEntryType, WrittenFile, PerformanceSubStep } from './@types';
 
 const LOG_1024 = Math.log(1024);
@@ -202,12 +202,12 @@ export class Logger {
 		};
 
 		switch (style) {
-			case 'dashboard': {
+			case BuildOutputStyle.DASHBOARD: {
 				console.log(`${status} ${TextFormat.dim('·')} Completed in ${durationText}`);
 				for (const item of topLevelPhases) { logPhase(item, '  ', item.name === PerformancePhase.BUNDLE) }
 				break;
 			}
-			case 'pipeline': {
+			case BuildOutputStyle.PIPELINE: {
 				const markers = [ '①', '②', '③' ];
 				for (let index = 0; index < topLevelPhases.length; index++) {
 					const item = topLevelPhases[index];
@@ -225,7 +225,7 @@ export class Logger {
 				console.log(`${status} ${TextFormat.dim('·')} ${durationText}`);
 				break;
 			}
-			case 'artifacts': {
+			case BuildOutputStyle.ARTIFACTS: {
 				console.log(`${status} ${TextFormat.dim('·')} ${durationText}`);
 				console.log(`\n${TextFormat.bold('OUTPUTS')}`);
 				for (const [ name, label ] of [ [ PerformancePhase.DECLARATIONS, 'Declarations' ], [ PerformancePhase.TRANSPILE, 'JavaScript' ] ]) {
@@ -239,7 +239,7 @@ export class Logger {
 				console.log(`  ${topLevelPhases.map(formatPhaseTiming).join(TextFormat.dim('  ·  '))}`);
 				break;
 			}
-			case 'summary': {
+			case BuildOutputStyle.SUMMARY: {
 				console.log(summaryLine);
 				console.log(`\n  ${topLevelPhases.map(formatPhaseTiming).join(` ${TextFormat.dim('→')} `)}`);
 				const hiddenCount = outputFiles.length - summaryOutputLimit;
@@ -249,12 +249,12 @@ export class Logger {
 				}
 				if (hiddenCount > 0) {
 					if (report.interactive && Logger.#promptForMoreOutputs(outputFiles, summaryLine)) { break }
-					console.log(`  ${TextFormat.dim(`… and ${hiddenCount} more; use "--outputStyle detailed" to list all outputs`)}`);
+					console.log(`  ${TextFormat.dim(`… and ${hiddenCount} more; use "--outputStyle ${BuildOutputStyle.DETAILED}" to list all outputs`)}`);
 				}
 				console.log('');
 				break;
 			}
-			case 'detailed': {
+			case BuildOutputStyle.DETAILED: {
 				console.log(`${status} in ${durationText}`);
 				console.log(`\n  ${TextFormat.bold('BUILD')}`);
 				for (const item of topLevelPhases) { logPhase(item, '  ', item.name === PerformancePhase.BUNDLE, false) }
@@ -276,7 +276,7 @@ export class Logger {
 			}
 		}
 
-		if (style !== 'summary' && overhead !== undefined) {
+		if (style !== BuildOutputStyle.SUMMARY && overhead !== undefined) {
 			console.log(`\n  Overhead ${TextFormat.yellow(overhead)}`);
 		}
 	}

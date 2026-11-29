@@ -1069,7 +1069,7 @@ export { options, invalid };`);
 			const output1 = await readFile(join(dir, 'dist/index.js'), 'utf8');
 			const firstModule = await TestHelper.importOutput<{ hello: string }>(join(dir, 'dist/index.js'));
 
-			const project2 = new TypeScriptProject(dir, {}, { watch: false, minify: true });
+			const project2 = new TypeScriptProject(dir, { cli: { minify: true } });
 			await project2.build();
 			await project2.close();
 			const output2 = await readFile(join(dir, 'dist/index.js'), 'utf8');
@@ -1240,7 +1240,7 @@ export { options, invalid };`);
 			});
 			cleanup = c;
 
-			const project = new TypeScriptProject(dir, { tsbuild: { clean: false } }, { watch: true, minify: false });
+			const project = new TypeScriptProject(dir, { tsbuild: { clean: false }, cli: { watch: true } });
 			await project.build();
 			await new Promise<void>(resolve => setImmediate(resolve));
 
@@ -1269,7 +1269,7 @@ export { options, invalid };`);
 			let disposed = false;
 			let build: Promise<TypeScriptProject | null> | undefined;
 			const watcherStartSpy = vi.spyOn(Watchr.prototype, 'start');
-			const project = new TypeScriptProject(dir, {}, { watch: true, minify: false });
+			const project = new TypeScriptProject(dir, { cli: { watch: true } });
 
 			try {
 				contextMock.mockImplementation(async (options) => {
@@ -1376,7 +1376,7 @@ export { options, invalid };`);
 			});
 			let contextSpy: MockInstance<BuildContext['dispose']> | undefined;
 			try {
-				const project = new TypeScriptProject(dir, {}, { watch: true, minify: false });
+				const project = new TypeScriptProject(dir, { cli: { watch: true } });
 				await project.build();
 				const watchContext = await vi.mocked(context).mock.results.at(-1)!.value as BuildContext;
 				const disposeContext = watchContext.dispose.bind(watchContext);
@@ -1412,7 +1412,7 @@ export { options, invalid };`);
 				dispose.call(this);
 				disposed.resolve();
 			});
-			const project = new TypeScriptProject(dir, {}, { watch: true, minify: false });
+			const project = new TypeScriptProject(dir, { cli: { watch: true } });
 			try {
 				contextMock.mockImplementation(async () => {
 					transpileStarted.resolve();
@@ -1446,7 +1446,7 @@ export { options, invalid };`);
 				dispose.call(this);
 				disposed.resolve();
 			});
-			const project = new TypeScriptProject(dir, {}, { watch: true, minify: false });
+			const project = new TypeScriptProject(dir, { cli: { watch: true } });
 			let contextSpy: MockInstance<BuildContext['dispose']> | undefined;
 			try {
 				await project.build();
@@ -1482,7 +1482,7 @@ export { options, invalid };`);
 			});
 			cleanup = c;
 
-			const project = new TypeScriptProject(dir, {}, { watch: true, minify: false });
+			const project = new TypeScriptProject(dir, { cli: { watch: true } });
 			await project.build();
 			const watchContext = await vi.mocked(context).mock.results.at(-1)!.value;
 			const dispose = watchContext.dispose.bind(watchContext);
