@@ -285,9 +285,7 @@ export class TypeDefinition<T> {
 
 			if (primitiveCheck !== undefined) { return primitiveCheck }
 
-			if (field.prototype === undefined) {
-				throw new TypeError(`Invalid type definition for "${key}": wrap custom type guards with guard()`);
-			}
+			if (field.prototype === undefined) { throw new TypeError(`Invalid type definition for "${key}": wrap custom type guards with guard()`) }
 
 			const FieldTypeConstructor = field as ClassConstructor;
 
