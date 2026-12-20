@@ -238,6 +238,8 @@ tsbuild --version  # or -v
 
 > **Note**: `--watch` and `--minify` are CLI-only runtime options and are not valid in `tsconfig.json`. `--outputStyle` accepts `dashboard`, `pipeline`, `artifacts`, `summary` (default), or `detailed`; it overrides `tsbuild.outputStyle` from `tsconfig.json`. Programmatic callers pass runtime options as the explicit options argument to `TypeScriptProject`. `--noEmit` is only applied when explicitly passed, so `compilerOptions.noEmit` in `tsconfig.json` is still respected by default. `--force`/`-f` and `--clearCache`/`-c` have been removed; non-watch builds always compile.
 
+Color output follows Node's conventions: ANSI colors are emitted only when stdout is a capable terminal (not piped, `TERM` set and not `dumb`). `NO_COLOR` (non-empty) disables them, and `FORCE_COLOR` forces them on (`FORCE_COLOR=0` or `false` disables); `FORCE_COLOR` takes precedence over `NO_COLOR`.
+
 ### Exit Codes
 
 | Code | Meaning |
@@ -333,7 +335,7 @@ If a directory is provided, every file within it (recursively, excluding `.d.ts`
 When `entryPoints` is omitted entirely, tsbuild automatically infers entry points from `package.json` by reverse-mapping output paths back to their source files. This applies to both bundled and unbundled (`"bundle": false`) builds. Resolution order:
 
 1. **`exports`** - Subpath export map (`import`, `node`, `module`, and `default` conditions are tried in order). Wildcard patterns whose `*` covers the whole file path, such as `"./ciphers/*": "./dist/ciphers/*.js"`, map to every file under the matching source directory (`./src/ciphers`), emitted as `ciphers/<name>.js`
-2. **`bin`** - Binary entry points
+2. **`bin`** - Binary entry points. The command name is independent of the output filename: `"tsbuild": "./dist/cli.js"` emits `dist/cli.js` for the `tsbuild` command. Nested output paths are preserved.
 3. **`main`** / **`module`** - Legacy fallback (only used when `exports` and `bin` produce no results)
 
 If nothing can be inferred, bundled builds fall back to `./src/index.ts` and unbundled builds fall back to every file under `./src`.
@@ -518,7 +520,7 @@ namespaces, and standard decorators without a separate plugin build. In watch mo
 tsbuild also tracks the local modules imported by the plugin and rebuilds when they
 change. Plugin packages and JavaScript plugin files continue to use native ESM imports.
 
-**Programmatically** — pass `Plugin` objects directly:
+**Programmatically** — pass `Plugin` objects directly. Array entries are always treated as `[specifier, options]` references, not as `Plugin` objects:
 
 ```typescript
 import { TypeScriptProject } from '@d1g1tal/tsbuild';
@@ -534,7 +536,7 @@ await using project = new TypeScriptProject(process.cwd(), { tsbuild: { plugins:
 await project.build();
 ```
 
-Projects are registered for automatic process-shutdown cleanup when they are constructed, so callers do not have to call `close()` for normal process termination. `await using` closes the project when its scope ends, including when the scope throws. It is supported by the project's Node.js and TypeScript requirements. For deterministic cleanup before the process terminates, call `await project.close()` in a `finally` block or use `await using`. Keep watch projects alive until watching is no longer needed; leaving an `await using` scope stops the watcher.
+Importing `@d1g1tal/tsbuild` has no process-level side effects: it never installs signal or exception handlers, so your host process keeps Node's default behavior. Library callers own cleanup: use `await using` (which closes the project when its scope ends, including when the scope throws) or call `await project.close()` in a `finally` block. Keep watch projects alive until watching is no longer needed; leaving an `await using` scope stops the watcher.
 
 Set `compilerOptions.noEmit` in configuration or constructor options to check a project without validating, cleaning or writing build outputs:
 
@@ -550,7 +552,7 @@ await using project = await new TypeScriptProject(process.cwd(), { compilerOptio
 
 The reported **Build** duration measures `build()`, not end-to-end CLI time. It excludes project construction/configuration and final shutdown. To measure a complete non-watch invocation, time construction, `await project.build()` and `await project.close()` together; whole-process CLI timing additionally includes module loading, process startup and exit.
 
-`@closeOnExit` registers the project with the process manager. On `SIGINT` (Ctrl+C), the process manager automatically calls `close()`, waits for registered asynchronous cleanup to settle, and then exits with code 0. The synchronous Node.js `exit` event also calls `close()` as a final fallback, but cannot await asynchronous cleanup. Use `await using` or `await project.close()` only when cleanup must complete before your code continues or the process terminates.
+The `tsbuild` CLI installs the process handlers (`ProcessManager.install()`) before building. With them installed, `SIGINT` (Ctrl+C) calls `close()` on every registered project, waits for asynchronous cleanup to settle, and then exits with code 0; an uncaught exception exits with code 99. The synchronous Node.js `exit` event also calls `close()` as a final fallback, but cannot await asynchronous cleanup.
 
 Plugin registration order is significant — user plugins run after tsbuild's built-in plugins.
 
@@ -558,18 +560,20 @@ Plugin registration order is significant — user plugins run after tsbuild's bu
 
 tsbuild includes built-in decorators for resource management:
 
-- `@closeOnExit` - Automatically cleanup resources on process exit or SIGINT
+- `@closeOnExit` - Registers a project so the CLI's process handlers (SIGINT, uncaught exception, exit) close it
 - `@logPerformance` - Wraps async methods with performance timing
 
-These are used internally but can be leveraged when extending tsbuild.
+These are internal and are not part of the public API.
 
 ## Architecture
 
 ### Core Components
 
-**TypeScriptProject** (`src/type-script-project.ts`) - Central orchestrator that manages the build lifecycle
-**FileManager** (`src/file-manager.ts`) - In-memory `.d.ts` storage with optional caching support
-**ProcessManager** (`src/process-manager.ts`) - Global cleanup coordinator for graceful shutdowns
+**TypeScriptProject** (`src/project/type-script-project.ts`) - Central orchestrator that manages the build lifecycle
+**FileManager** (`src/dts/file-manager.ts`) - In-memory `.d.ts` storage with declaration pre-processing
+**ProcessManager** (`src/runtime/process-manager.ts`) - Global cleanup coordinator for graceful shutdowns; the CLI installs its handlers
+
+See [docs/architecture.md](docs/architecture.md) for the layer layout and ownership of each module.
 
 ### Plugin System
 
@@ -584,7 +588,8 @@ The declaration bundling system (`src/dts/declaration-bundler.ts`) is a custom i
 2. **Dependency Sorting** - Topologically sorts modules to ensure correct declaration order
 3. **Code Combination** - Strips imports/exports while preserving external references
 4. **Pre/Post Processing** (`declaration-processor.ts`) - Cleans up directives, splits declarations, fixes modifiers, normalizes exports
-5. **Shared Modules** - A module used by several entry points is emitted once: an entry point stays in its own `.d.ts` and other entries import from it, while any other shared module is written at its mirrored source path (e.g. `src/@types/index.ts` → `dist/@types/index.d.ts`)
+5. **Tree-Shaking** (`tree-shaker.ts`) - Removes declarations and imports that are not reachable from the entry point's exports, so published `.d.ts` files contain only the public surface
+6. **Shared Modules** - A module used by several entry points is emitted once: an entry point stays in its own `.d.ts` and other entries import from it, while any other shared module is written at its mirrored source path (e.g. `src/shared/types.ts` → `dist/shared/types.d.ts`)
 
 This custom bundler works entirely with in-memory declaration files, avoiding the overhead of duplicate TypeScript Program creation with some other bundlers.
 
@@ -671,12 +676,23 @@ pnpm lint
 # Build-speed benchmark
 pnpm bench
 
+# Focused smoke check (no saved results)
+pnpm bench -- --scenario=small --smoke --no-save
+
 # Declaration structure/type quality against regular tsc emit
 pnpm bench:dts
+
+# Generated vs. CSP-fallback type-check throughput
+pnpm bench:types
 
 # Runtime/build profiling, including 200 high-complexity type-checking modules
 pnpm perf:profile
 ```
+
+The performance benchmark force-builds the local CLI and regenerates/resets each
+isolated fixture before every timed build. Its phase chart shows compile time and
+the parallel declaration-processing and transpilation timings separately; those
+children overlap and are not additive.
 
 The declaration benchmark reports missing types, structural/type inconsistencies,
 duplicate declarations, broken references, and shared type identity across entry

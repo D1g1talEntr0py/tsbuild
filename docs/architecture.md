@@ -1,13 +1,45 @@
 # Build Architecture
 
+## Module Layout
+
+Source is organized in layers. Imports point down the stack only, and the static
+import graph is acyclic; [the architecture test](../tests/architecture.test.ts)
+enforces both rules.
+
+| Layer | Location | Contents |
+| --- | --- | --- |
+| 0 | [shared](../src/shared) | Branded types, constants, errors, `Files`, `Paths`, `Json`, type guards, pattern matching |
+| 1 | [logging](../src/logging) | `Logger`, `TextFormat` (color gating), formatting helpers, report styles, output prompt |
+| 2 | [runtime](../src/runtime) | `ProcessManager` |
+| 3 | [decorators](../src/decorators) | `@closeOnExit`, `@logPerformance`, per-build measurement context |
+| 4 | [dts](../src/dts), [plugins](../src/plugins), [watch](../src/watch) | Independent peers; none imports another |
+| 5 | [project](../src/project) | `TypeScriptProject` and the components it composes |
+| 6 | [index](../src/index.ts), [cli](../src/cli.ts) | Public API and the command-line entry |
+
+Each layer keeps its types in its own `types.ts`; there are no global ambient
+type folders.
+
 ## Public Boundary
 
-[TypeScriptProject](../src/type-script-project.ts) remains the public project API.
-Its constructor, `build()`, `clean()`, `close()`, and async disposal
-coordinate internal components without exposing them through package exports.
-[The CLI](../src/tsbuild.ts) loads the project dynamically after handling help
-and version requests. Internal modules must not add compiler loading to those
-short paths.
+[index.ts](../src/index.ts) is the package entry point. It exports
+[TypeScriptProject](../src/project/type-script-project.ts), `BuildOutputStyle`
+and the option types; internal components are not exported. The published
+`index.d.ts` is tree-shaken by the declaration pipeline, so it contains only
+declarations reachable from those exports.
+
+The [schema compiler](../src/shared/type-guard.ts) and [predicates](../src/shared/type-predicates.ts)
+are internal utilities. Import `predicateOfShape` and `predicateOfTuple` by name from the
+schema compiler, and import predicates directly from the predicate module.
+Both compilation strategies and the primitive array fast paths recognize
+built-in checks by function identity.
+
+`TypeScriptProject` exposes its constructor, `build()`, `clean()`, `close()`, and
+async disposal, and coordinates internal components. Importing the package has
+no process-level side effects: it does not install signal or exception handlers.
+Library consumers own cleanup and should call `close()` (or use `await using`).
+[The CLI](../src/cli.ts) loads the project dynamically after handling help
+and version requests, and only then installs the process handlers. Internal
+modules must not add compiler loading to those short paths.
 
 The CLI applies `--noEmit` through constructor compiler options and calls
 `build()` without an argument. Configuration is already resolved at that point,
@@ -26,13 +58,17 @@ changing emission mode or reloading configuration requires a new project instanc
 | --- | --- |
 | [Configuration](../src/project/configuration.ts) | JSON key validation, option precedence, platform inference and resolved configuration |
 | [Diagnostics](../src/project/diagnostics.ts) | Diagnostic deduplication, formatting, summaries and type-check errors |
-| [Entry points](../src/entry-points.ts) | Package inference, normalization, filesystem expansion and rename updates |
+| [Entry points](../src/project/entry-points.ts) | Package inference, normalization, filesystem expansion and rename updates |
 | [Output paths](../src/project/output-paths.ts) | Canonical output safety checks and cached protected inputs; no deletion |
 | [Compilation context](../src/project/compilation-context.ts) | Snapshot-based compiler state, source-file identity, dependency snapshots and diagnostics |
 | [esbuild runner](../src/project/esbuild-runner.ts) | esbuild options, plugin scopes, output collection and reusable context |
 | [Project watcher](../src/watch/project-watcher.ts) | Watchr targets, ignore policy, readiness, reconciliation and observation shutdown |
 | [Rebuild queue](../src/watch/rebuild-queue.ts) | Event deduplication, versions, content snapshots, rename suppression and serial dispatch |
-| [File manager](../src/file-manager.ts) | In-memory declaration preprocessing/reuse and output writes |
+| [File manager](../src/dts/file-manager.ts) | In-memory declaration preprocessing/reuse and output writes |
+| [Declaration processor](../src/dts/declaration-processor.ts) | Orchestrates bundling, then [tree-shaking](../src/dts/tree-shaker.ts) of unreachable declarations and unused imports |
+| [Declaration bundler](../src/dts/declaration-bundler.ts) | Dependency graph, topological ordering, identifier collision handling and merging; import/export rewriting lives in [import-export-stripper](../src/dts/import-export-stripper.ts) and [import-helpers](../src/dts/import-helpers.ts) |
+| [Report styles](../src/logging/report/index.ts) | One strategy per `outputStyle` (summary, dashboard, tree, detailed, pipeline) over a shared [report model](../src/logging/report/report-model.ts); the registry must match the schema enum |
+| [Build context](../src/decorators/build-context.ts) | Per-build `AsyncLocalStorage` holding phase measurements and the output style |
 
 The project owns build decisions, phase ordering, the mutable entry-point map,
 source/plugin event eligibility, exit-code handling and resource shutdown.
@@ -43,7 +79,7 @@ snapshot once per batch before updating it.
 ## Build Ordering
 
 Built-in performance labels are defined by `PerformancePhase` in
-[constants](../src/constants.ts). Instrumentation, report phase lookup and tests
+[performance-phase](../src/logging/performance-phase.ts). Instrumentation, report phase lookup and tests
 use these constants so changing a display label requires only one edit.
 `Transpile` measures the esbuild output phase; it runs alongside
 `Process Declarations` under `Bundle` and supplies the report's JavaScript outputs.
@@ -71,9 +107,12 @@ esbuild contexts are limited to watch builds without IIFE or user plugins.
 ## Watch And Shutdown
 
 The watcher forwards eligible events to the rebuild queue. The queue filters
-metadata/content churn and awaits one project rebuild callback at a time. That
-callback invalidates changed compiler sources, applies entry/root-name changes,
-recreates the compiler builder using the previous builder, and runs `build()`.
+metadata/content churn and awaits one project rebuild callback at a time,
+including its full `build()` completion. Ordinary content edits dispatch after
+25 ms without resetting an already scheduled short timer; add, unlink and
+rename events retain the watcher rename-pairing window. The callback invalidates
+changed compiler sources, applies entry/root-name changes, and recreates the
+compiler builder using the previous builder.
 `markApplied()` acknowledges rename or root-unlink changes at the point where
 their content state was previously updated inside the project.
 
@@ -103,8 +142,9 @@ failure while allowing later paths in the same batch to perform read-only I/O.
 Canonicalization is not skipped or cached for output paths. Protected-input
 canonicalization remains shared per validator.
 
-[Process manager](../src/process-manager.ts) owns process listeners through a
-`DisposableStack`. Its `close()` and `[Symbol.dispose]()` detach those listeners
+[Process manager](../src/runtime/process-manager.ts) owns process listeners through a
+`DisposableStack`. Nothing attaches them on import; the CLI calls `install()`
+(idempotent, and callable again after `close()`). Its `close()` and `[Symbol.dispose]()` detach those listeners
 and release registrations without closing registered resources. Process shutdown
 separately starts all registered cleanup before awaiting completion, retaining
 individual unregistration and per-resource error reporting. SIGINT waits up to
@@ -148,18 +188,19 @@ reports incomplete cleanup rather than authorizing early resource release.
 ## Tests And Change Boundaries
 
 Direct component tests live under `tests/project/` and `tests/watch/`.
-[Project tests](../tests/type-script-project.test.ts) retain public lifecycle
+[Project tests](../tests/project/type-script-project.test.ts) retain public lifecycle
 coverage; [watch integration tests](../tests/integration/watch-mode.test.ts)
 retain real compiler, filesystem and plugin interactions. Mock external
 boundaries rather than internal component methods when adding focused tests.
 
 Run focused tests after each ownership change, followed by `pnpm type-check`,
 `pnpm lint`, `pnpm test:coverage`, and `pnpm build` for broad changes. Built CLI
-smokes must inspect actual diagnostics as well as exit codes. The coverage
-target remains 100%; passing tests alone does not demonstrate that target.
+smokes must inspect actual diagnostics as well as exit codes; CI checks that
+`node dist/cli.js --noEmit` prints `Build succeeded`. The coverage
+suite sits at roughly 98% line coverage and is not enforced by a threshold, so
+passing tests alone do not demonstrate coverage.
 
-Keep compiler overrides, plugin order, and public exports stable during
-structural refactors. Treat DTS bundler
-decomposition, relocation of existing global types, and changes to scheduling
-algorithms as separate work. Reverse only the relevant extraction changes when
-rolling back; preserve unrelated worktree edits.
+Keep compiler overrides ([compiler-options](../src/project/compiler-options.ts)),
+plugin order, and public exports stable during structural refactors. Treat
+changes to scheduling algorithms as separate work. Reverse only the relevant
+extraction changes when rolling back; preserve unrelated worktree edits.
