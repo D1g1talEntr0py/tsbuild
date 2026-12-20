@@ -21,7 +21,7 @@
   "engines": {
     "node": ">=24.11.1"
   },
-  "packageManager": "pnpm@12.24.0",
+  "packageManager": "pnpm@12.30.1",
   "publishConfig": {
     "registry": "https://registry.npmjs.org",
     "access": "public"
@@ -61,18 +61,19 @@
     "@d1g1tal/tsnode": "^1.5.1",
     "@d1g1tal/watchr": "^6.0.0",
     "esbuild": "^0.28.2",
-    "magic-string": "^1.4.5"
+    "magic-string": "^1.5.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^5.1.2",
-    "eslint": "^10.16.0",
-    "eslint-plugin-jsdoc": "^65.6.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-jsdoc": "^65.8.7",
     "memfs": "^4.80.1",
     "mitata": "^1.0.34",
-    "typescript": "7.1.0-dev.20261129.1",
-    "typescript-eslint": "^8.74.0",
+    "typescript": "7.1.2",
+    "typescript-eslint": "^8.76.0",
+    "typescript6": "npm:@typescript/typescript6@^6.0.2",
     "vitest": "^5.1.2"
   },
   "peerDependencies": {

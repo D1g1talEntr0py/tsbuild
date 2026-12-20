@@ -1,3 +1,4 @@
+import './scripts/eslint-typescript6.ts';
 import eslint from '@eslint/js';
 import { defineConfig } from 'eslint/config';
 import jsdoc from 'eslint-plugin-jsdoc';
