@@ -168,12 +168,12 @@ describe('UnsupportedSyntaxError', () => {
 	});
 
 	it('truncates long node text to 100 characters', () => {
-		const longCode = `export const ${'x'.repeat(200)} = 1;`;
+		const prefix = 'export const value = "';
+		const longCode = `${prefix}${'x'.repeat(200)}";`;
 		const node = firstStatement(longCode);
 		const error = new UnsupportedSyntaxError(node);
-		// The getText() slice(0, 100) should truncate
 		const textPart = error.message.split(' - "')[1];
-		expect(textPart.replace('"', '').length).toBeLessThanOrEqual(101);
+		expect(textPart).toBe(`${prefix}${'x'.repeat(100 - prefix.length)}"`);
 	});
 
 	it('handles node without getText method', () => {
