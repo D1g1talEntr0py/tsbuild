@@ -3,7 +3,7 @@
  * Runs the full test suite against multiple TypeScript versions.
  *
  * Usage:
- *   tsx tests/scripts/test-ts-compat.ts [--versions N] [--target VERSION]
+ *   tsx scripts/test-ts-compat.ts [--versions N] [--target VERSION]
  *
  * Options:
  *   --versions N       Number of recent minor versions to test (default: 3)

@@ -14,7 +14,7 @@ import { SCENARIOS, TOOL_VERSIONS, ensureTsbuildBuilt, resetForTool, execTool, t
 import { compareDeclarations, declarationMetrics, type DeclarationComparison } from './declaration-comparison';
 import { generateDeclarationFixture } from './declaration-fixture';
 
-const root = fileURLToPath(new URL('../..', import.meta.url));
+const root = fileURLToPath(new URL('..', import.meta.url));
 
 function report(tool: string, result: DeclarationComparison): void {
 	console.log(`\n${tool}: ${!result.valid ? 'FAIL' : result.structuralDifferences.length > 0 ? 'REVIEW' : 'PASS'}`);

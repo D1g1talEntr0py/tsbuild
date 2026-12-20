@@ -8,8 +8,8 @@ import { performance } from 'node:perf_hooks';
 
 type Timing = { name: string; milliseconds: number };
 
-const root = fileURLToPath(new URL('../..', import.meta.url));
-const bundledCli = join(root, 'dist', 'tsbuild.js');
+const root = fileURLToPath(new URL('..', import.meta.url));
+const bundledCli = join(root, 'dist', 'cli.js');
 const timings: Timing[] = [];
 
 function measure<T>(name: string, operation: () => T): T {
@@ -47,7 +47,7 @@ async function measureRuntimePrimitives(): Promise<void> {
 	measure('semantic diagnostics', () => program.getSemanticDiagnostics());
 	measure('declaration emit', () => program.emitToString(EmitOnly.OnlyDts));
 	measure('parse source file', () => {
-		using retained = api.createSourceFile(join(root, 'src/logger.ts'), readFileSync(join(root, 'src/logger.ts'), 'utf8'));
+		using retained = api.createSourceFile(join(root, 'src/logging/logger.ts'), readFileSync(join(root, 'src/logging/logger.ts'), 'utf8'));
 		return retained.sourceFile;
 	});
 }

@@ -11,7 +11,9 @@ evidence directory for the sprint.
 
 This is a historical cache-enabled baseline. tsbuild no longer keeps a
 cross-process input manifest or declaration cache; the no-op CLI timings below
-do not describe current non-watch builds.
+do not describe current non-watch builds. Source paths in this record use the
+layout at measurement time; for example `src/tsbuild.ts` is now
+[src/cli.ts](../src/cli.ts) and `src/@types/` no longer exists.
 
 ## Architecture during the measured sprint
 
@@ -157,6 +159,11 @@ contracts tested, not a general proof of declaration equivalence.
   versions, artifact hashes, and whether instrumentation is present.
 - Keep fresh-process CLI time, `build()` phase time, close time, and component
   instrumentation distinct. Do not add overlapping phase durations.
+- `pnpm bench` force-builds the local CLI and regenerates/resets the isolated
+  fixture before each timed iteration. It uses the detailed tsbuild report:
+  `Compile` maps to `typeCheckMs`, `Process Declarations` to `bundleDtsMs`,
+  and `Transpile` to `transpileMs`. The last two run in parallel under `Bundle`;
+  their durations must not be added together or to the parent.
 - For watch measurements, wait for a successful rebuild and verify the
   corresponding output after every edit.
 - Inspect any profiling runner's destinations before use. Do not run the

@@ -40,10 +40,19 @@ export interface DeclarationComparison extends DeclarationMetrics {
 	missingReferences: string[];
 }
 
-/** Measures all declaration files, including shared chunks and .d.mts/.d.cts variants. */
+/**
+ * Measures all declaration files, including shared chunks and .d.mts/.d.cts variants.
+ * @param directory The root directory containing the declaration files.
+ * @returns The metrics for all declaration files within the directory.
+ */
 export function declarationMetrics(directory: string): DeclarationMetrics {
 	const files: DeclarationMetrics['files'] = [];
 	const digest = createHash('sha256');
+
+	/**
+	 * Recursively visits all directories and collects declaration file metrics.
+	 * @param dir The current directory being visited.
+	 */
 	function visit(dir: string): void {
 		if (!existsSync(dir)) { return }
 		for (const name of readdirSync(dir).sort()) {
@@ -56,7 +65,7 @@ export function declarationMetrics(directory: string): DeclarationMetrics {
 					path: relative(directory, path),
 					bytes: content.length,
 					lines: text === '' ? 0 : text.split(/\r?\n/).length - (text.endsWith('\n') ? 1 : 0),
-					digest: createHash('sha256').update(content).digest('hex'),
+					digest: createHash('sha256').update(content).digest('hex')
 				});
 				digest.update(JSON.stringify([relative(directory, path), content.length]));
 				digest.update(content);
@@ -68,24 +77,39 @@ export function declarationMetrics(directory: string): DeclarationMetrics {
 		files,
 		bytes: files.reduce((total, file) => total + file.bytes, 0),
 		lines: files.reduce((total, file) => total + file.lines, 0),
-		digest: digest.digest('hex'),
+		digest: digest.digest('hex')
 	};
 }
 
+/**
+ * Generates an import path for a declaration file relative to a given directory.
+ * @param from The directory from which the import is made.
+ * @param path The path to the declaration file.
+ * @returns The import path as a string.
+ */
 function importPath(from: string, path: string): string {
 	const specifier = relative(from, path).replace(/\.d\.(ts|mts|cts)$/, (_, extension: string) =>
 		extension === 'ts' ? '.js' : extension === 'mts' ? '.mjs' : '.cjs');
 	return JSON.stringify(specifier.startsWith('.') ? specifier : `./${specifier}`);
 }
 
+/**
+ * Generates TypeScript consumer checks for a given declaration entry.
+ * @param entry The declaration entry containing module IDs and additional checks.
+ * @param reference The path to the reference declaration file.
+ * @param actual The path to the actual declaration file.
+ * @param directory The root directory containing the declaration files.
+ * @returns The generated consumer checks as a string.
+ */
 function consumerChecks(entry: DeclarationEntry, reference: string, actual: string, directory: string): string {
 	const checks = [
 		`import * as Reference from ${importPath(directory, reference)};`,
 		`import * as Actual from ${importPath(directory, actual)};`,
 		'type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;',
 		'type Assert<T extends true> = T;',
-		'type PublicShape<T> = { [K in keyof T]: T[K] };',
+		'type PublicShape<T> = { [K in keyof T]: T[K] };'
 	];
+
 	for (const id of entry.moduleIds) {
 		const assertions = [
 			`Equal<typeof Reference.value${id}, typeof Actual.value${id}>`,
@@ -99,7 +123,7 @@ function consumerChecks(entry: DeclarationEntry, reference: string, actual: stri
 			`Equal<Parameters<Reference.Aggregator${id}['add']>, Parameters<Actual.Aggregator${id}['add']>>`,
 			`Equal<ReturnType<Reference.Aggregator${id}['add']>, Reference.Aggregator${id}>`,
 			`Equal<ReturnType<Actual.Aggregator${id}['add']>, Actual.Aggregator${id}>`,
-			`Equal<PublicShape<Reference.Aggregator${id}> extends Reference.Aggregator${id} ? true : false, PublicShape<Actual.Aggregator${id}> extends Actual.Aggregator${id} ? true : false>`,
+			`Equal<PublicShape<Reference.Aggregator${id}> extends Reference.Aggregator${id} ? true : false, PublicShape<Actual.Aggregator${id}> extends Actual.Aggregator${id} ? true : false>`
 		];
 		// Comparing unrelated classes directly would reject correctly preserved private fields.
 		for (const [index, assertion] of assertions.entries()) {
@@ -115,7 +139,14 @@ function consumerChecks(entry: DeclarationEntry, reference: string, actual: stri
 	return checks.join('\n');
 }
 
-/** Checks exports and every synthetic public signature, without comparing bundle text to tsc's module layout. */
+/**
+ * Checks exports and every synthetic public signature, without comparing bundle text to tsc's module layout.
+ * @param api The API instance used for comparison.
+ * @param referenceDirectory The directory containing reference declaration files.
+ * @param outputDirectory The directory containing the output declaration files to compare.
+ * @param entries The list of declaration entries to check.
+ * @returns A DeclarationComparison object containing the comparison results.
+ */
 export function compareDeclarations(api: API, referenceDirectory: string, outputDirectory: string, entries: DeclarationEntry[]): DeclarationComparison {
 	const metrics = declarationMetrics(outputDirectory);
 	const result: DeclarationComparison = {
@@ -124,7 +155,7 @@ export function compareDeclarations(api: API, referenceDirectory: string, output
 		missingReferences: [],
 		expectedEntries: entries.length,
 		publicExports: entries.reduce((count, entry) => count + entry.moduleIds.length * 5 + (entry.additionalExports?.length ?? 0), 0),
-		missingEntries: [],
+		missingEntries: []
 	};
 	if (!existsSync(outputDirectory)) {
 		result.missingEntries.push(...entries.map(entry => entry.name));
@@ -157,10 +188,11 @@ export function compareDeclarations(api: API, referenceDirectory: string, output
 				rootFiles: [...consumers, ...metrics.files.map(file => join(outputDirectory, file.path))],
 				compilerOptions: {
 					target: ScriptTarget.ES2022, lib: ['lib.es2022.d.ts'], module: ModuleKind.ESNext, moduleResolution: ModuleResolutionKind.Bundler,
-					strict: true, noEmit: true, skipLibCheck: false, types: [],
-				},
-			}],
+					strict: true, noEmit: true, skipLibCheck: false, types: []
+				}
+			}]
 		});
+
 		const program = snapshot.operation.createdPrograms[0];
 		const project = snapshot.getProject(program.id);
 		if (project === undefined) { throw new Error('Declaration comparison project is missing from the compiler snapshot.') }
@@ -185,7 +217,7 @@ export function compareDeclarations(api: API, referenceDirectory: string, output
 				} else {
 					result.structuralDifferences.push({
 						entry: relative(outputDirectory, actual), symbol: symbol.name,
-						expected: declarationText(api, checker, symbol), actual: declarationText(api, checker, emitted),
+						expected: declarationText(api, checker, symbol), actual: declarationText(api, checker, emitted)
 					});
 				}
 				const original = declarationSymbol(checker, symbol);
@@ -200,14 +232,14 @@ export function compareDeclarations(api: API, referenceDirectory: string, output
 					const node = handle.resolve();
 					return node !== undefined && (isClassDeclaration(node) || isInterfaceDeclaration(node) || isTypeAliasDeclaration(node)) && (node.typeParameters?.length ?? 0) > 0;
 				});
-				// Uninstantiated generic types contain unrelated type parameters; fixture consumers compare their applications.
+				// Un-instantiated generic types contain unrelated type parameters; fixture consumers compare their applications.
 				if (previous && previous.entry !== label && !generic) {
 					const type = original.flags & SymbolFlags.Type ? checker.getDeclaredTypeOfSymbol(bundled) : checker.getTypeOfSymbol(bundled);
 					const previousType = original.flags & SymbolFlags.Type ? checker.getDeclaredTypeOfSymbol(previous.symbol) : checker.getTypeOfSymbol(previous.symbol);
 					if (!checker.isTypeAssignableTo(type, previousType) || !checker.isTypeAssignableTo(previousType, type)) {
 						result.typeDifferences.push({
 							entry: label, check: `${symbol.name}: shared identity across entries`,
-							diagnostic: `tsc re-exports one shared declaration, but ${label} and ${previous.entry} expose incompatible copies of ${symbol.name}.`,
+							diagnostic: `tsc re-exports one shared declaration, but ${label} and ${previous.entry} expose incompatible copies of ${symbol.name}.`
 						});
 					}
 				} else { sharedSymbols.set(identityKey, { entry: label, symbol: bundled }) }
@@ -220,15 +252,16 @@ export function compareDeclarations(api: API, referenceDirectory: string, output
 		}
 		const diagnostics = api.batch(
 			program.getProgramDiagnostics.gen(), program.getSyntacticDiagnostics.gen(),
-			program.getGlobalDiagnostics.gen(), program.getSemanticDiagnostics.gen(),
+			program.getGlobalDiagnostics.gen(), program.getSemanticDiagnostics.gen()
 		).flat().filter(diagnostic => diagnostic.category === DiagnosticCategory.Error);
 		if (diagnostics.length > 0) {
 			result.errors.push(formatDiagnostics(diagnostics, {
-				getCurrentDirectory: () => outputDirectory, getCanonicalFileName: path => path, getNewLine: () => '\n',
+				getCurrentDirectory: () => outputDirectory, getCanonicalFileName: path => path, getNewLine: () => '\n'
 			}));
+
 			for (const diagnostic of diagnostics) {
 				const text = formatDiagnostics([diagnostic], {
-					getCurrentDirectory: () => outputDirectory, getCanonicalFileName: path => path, getNewLine: () => '\n',
+					getCurrentDirectory: () => outputDirectory, getCanonicalFileName: path => path, getNewLine: () => '\n'
 				});
 				const consumer = diagnostic.fileName === undefined ? undefined : consumers.find(path => path === diagnostic.fileName);
 				if (consumer) {
@@ -238,7 +271,7 @@ export function compareDeclarations(api: API, referenceDirectory: string, output
 					result.typeDifferences.push({
 						entry: relative(outputDirectory, pairs[consumers.indexOf(consumer)].actual),
 						check: match ? `module ${match[1]}: ${labels[Number(match[2])]}` : sourceLine,
-						diagnostic: text,
+						diagnostic: text
 					});
 				} else {
 					result.declarationErrors.push(text);

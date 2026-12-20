@@ -8,8 +8,8 @@
  * Methodology:
  *   - Isolated synthetic projects cover small, standard, large, and multi-entry workloads.
  *   - mitata drives sampling (adaptive — fewer samples for slower benches).
- *   - Each iteration resets caches/outputs in the (un-timed) setup phase of an
- *     iterator-style bench, so only the build subprocess wall-time is measured.
+ *   - Each iteration regenerates the fixture and resets outputs in mitata's
+ *     un-timed computed parameter, so only build subprocess wall-time is measured.
  *   - Competing tools are fetched on-demand via `pnpm dlx --package=X@version`
  *     (no project deps added; cache is pre-warmed before benchmarking).
  *   - Mitata's parent-process heap sampler is disabled. Separate builds sample
@@ -21,13 +21,14 @@
  *                (gives a "what does dts cost?" reference)
  *
  * After mitata runs we also print:
- *   - tsbuild self-reported phase breakdown (the inner cost of the full build)
+ *   - tsbuild self-reported phase breakdown (parallel output phases are not additive)
  *   - cold-build output size and sampled peak process-tree RSS per tool and scenario
  *
  * Usage:
  *   pnpm bench
  *   pnpm bench -- --scenario=multi-entry
  *   pnpm bench -- --scenario=small --smoke --no-save
+ *   pnpm bench -- --tools=^tsbuild --scenario=standard   (tool-id regex; filtered runs are never saved)
  */
 import { bench, group, summary, barplot, run as mitataRun } from 'mitata';
 import { execSync, spawnSync, execFileSync, execFile } from 'node:child_process';
@@ -38,8 +39,8 @@ import { tmpdir } from 'node:os';
 
 // ─── Configuration ─────────────────────────────────────────────────────────────
 
-const root = fileURLToPath(new URL('../..', import.meta.url));
-const tsbuildBin = join(root, 'dist/tsbuild.js');
+const root = fileURLToPath(new URL('..', import.meta.url));
+const tsbuildBin = join(root, 'dist/cli.js');
 const ansiPattern = /\x1b\[[0-9;]*m/g;
 const memorySampleIntervalMs = 5;
 
@@ -378,7 +379,7 @@ function tsbuildTool(opts: { dts?: boolean } = {}): Tool {
 		id: opts.dts === false ? 'tsbuild (compilerOptions.declaration=false)' : 'tsbuild',
 		outDir,
 		dtsEnabled: opts.dts !== false,
-		command: dir => [ process.execPath, [ tsbuildBin, '-p', dir ] ],
+		command: dir => [ process.execPath, [ tsbuildBin, '-p', dir, '-s', 'detailed' ] ],
 	};
 }
 
@@ -508,15 +509,20 @@ function obuildTool(opts: { dts: boolean }): Tool {
 	};
 }
 
-/** Returns pinned comparison tools with or without declaration emission. */
-export function toolsForMode(dts: boolean): Tool[] {
-	return [
+/**
+ * Returns pinned comparison tools with or without declaration emission.
+ * @param dts - Whether the tools emit declarations.
+ * @param filter - Optional tool-id filter.
+ */
+export function toolsForMode(dts: boolean, filter?: RegExp): Tool[] {
+	const tools = [
 		tsbuildTool({ dts }),
 		tsupTool({ dts }),
 		tsdownTool({ dts }),
 		unbuildTool({ dts }),
 		obuildTool({ dts }),
 	];
+	return filter === undefined ? tools : tools.filter(tool => filter.test(tool.id));
 }
 
 function verifyToolOutput(dir: string, tool: Tool, scenario: BenchmarkScenario): void {
@@ -529,9 +535,9 @@ function verifyToolOutput(dir: string, tool: Tool, scenario: BenchmarkScenario):
 	}
 }
 
-function runSmoke(dir: string, scenarios: BenchmarkScenario[]): void {
+function runSmoke(dir: string, scenarios: BenchmarkScenario[], filter?: RegExp): void {
 	for (const scenario of scenarios) {
-		for (const tool of [...toolsForMode(true), ...toolsForMode(false)]) {
+		for (const tool of [...toolsForMode(true, filter), ...toolsForMode(false, filter)]) {
 			generateSyntheticProject(dir, scenario);
 			resetForTool(dir, tool, scenario);
 			execTool(tool, dir, scenario);
@@ -556,7 +562,25 @@ export function resetForTool(dir: string, tool: Tool, scenario: BenchmarkScenari
 	setSyntheticDeclarationOption(dir, tool.dtsEnabled !== false);
 	tool.configure?.(dir, scenario);
 	rmrf(join(dir, tool.outDir));
+}
 
+/**
+ * Creates a mitata benchmark whose computed parameter resets the fixture before every timed build.
+ * @param dir - Isolated synthetic fixture directory.
+ * @param tool - The build tool to reset and execute.
+ * @param scenario - The fixture workload to regenerate.
+ */
+export function createToolBenchmark(dir: string, tool: Tool, scenario: BenchmarkScenario): () => Generator<{ heap: false; [0]: () => void; bench: (setup: void) => void }, void, undefined> {
+	return function* () {
+		yield {
+			heap: false,
+			[0]() {
+				generateSyntheticProject(dir, scenario);
+				resetForTool(dir, tool, scenario);
+			},
+			bench(_setup: void) { execTool(tool, dir, scenario) },
+		};
+	};
 }
 
 // ─── Pre-warm pnpm dlx cache ───────────────────────────────────────────────────
@@ -584,10 +608,13 @@ function prewarm(dir: string, scenario: BenchmarkScenario): void {
 	}
 }
 
-// ─── Build dist if missing ─────────────────────────────────────────────────────
+// ─── Build dist from current source ─────────────────────────────────────────────
 
-/** Builds the local CLI if missing, or when a runner requires fresh source output. */
-export function ensureTsbuildBuilt(force = false): void {
+/**
+ * Builds the local CLI from current source by default; callers may explicitly reuse an existing bundle.
+ * @param force - Whether to rebuild even if the output already exists.
+ */
+export function ensureTsbuildBuilt(force = true): void {
 	if (!force && existsSync(tsbuildBin)) return;
 	console.log(`${c.dim}Building tsbuild…${c.reset}`);
 	execSync('pnpm build', { cwd: root, stdio: 'inherit' });
@@ -595,15 +622,38 @@ export function ensureTsbuildBuilt(force = false): void {
 
 // ─── tsbuild phase parsing ─────────────────────────────────────────────────────
 
-interface Phases { typeCheckMs: number; transpileMs: number; bundleDtsMs: number; }
+/** Self-reported compile and parallel output timings, in milliseconds. */
+export interface Phases { typeCheckMs: number; transpileMs: number; bundleDtsMs: number; }
 
-function parseTsbuildPhases(combinedOutput: string): Phases | undefined {
+const phaseDuration = '(\\d+(?:\\.\\d+)?(?:ms|m|s)(?:\\d+(?:\\.\\d+)?(?:ms|m|s))*)';
+
+function durationMs(value: string): number {
+	let ms = 0;
+	for (const match of value.matchAll(/(\d+(?:\.\d+)?)(ms|m|s)/g)) {
+		const amount = Number(match[1]);
+		ms += amount * (match[2] === 'm' ? 60_000 : match[2] === 's' ? 1_000 : 1);
+	}
+	return ms;
+}
+
+/**
+ * Reads compile and the parallel declaration/transpile children from a tsbuild report.
+ * @param combinedOutput - Captured report text, optionally with ANSI styling.
+ */
+export function parseTsbuildPhases(combinedOutput: string): Phases | undefined {
 	const clean = combinedOutput.replace(ansiPattern, '');
-	const tc = /✓ Type-checking\/Emit \((\d+)ms\)/.exec(clean);
-	const tr = /✓ Transpile \((\d+)ms\)/.exec(clean);
-	const bd = /✓ Bundle Declarations \((\d+)ms\)/.exec(clean);
-	if (!tc || !tr || !bd) return undefined;
-	return { typeCheckMs: +tc[1], transpileMs: +tr[1], bundleDtsMs: +bd[1] };
+	const phase = (name: string, child = false): number | undefined => {
+		const prefix = child ? '^[ \\t]*(?:(?:[✓✗]|[├└]─)[ \\t]*)?' : '(?:^|[→·])[ \\t]*(?:[✓✗][ \\t]*)?';
+		const suffix = child ? `[ \\t]+\\(${phaseDuration}\\)[ \\t]*$` : `[ \\t]+(?:\\(${phaseDuration}\\)|${phaseDuration})(?=[ \\t]*(?:$|[→·]))`;
+		const match = new RegExp(`${prefix}${name}${suffix}`, 'm').exec(clean);
+		const value = match?.slice(1).find(value => value !== undefined);
+		return value === undefined ? undefined : durationMs(value);
+	};
+	const typeCheckMs = phase('(?:Compile|Type-checking/Emit)');
+	const transpileMs = phase('Transpile', true) ?? phase('Transpile');
+	const bundleDtsMs = phase('(?:Process Declarations|Bundle Declarations)', true) ?? phase('Bundle Declarations');
+	if (typeCheckMs === undefined || transpileMs === undefined || bundleDtsMs === undefined) return undefined;
+	return { typeCheckMs, transpileMs, bundleDtsMs };
 }
 
 // ─── Artifact measurement (cold, single-shot, post-mitata) ─────────────────────
@@ -625,7 +675,7 @@ async function measureArtifact(dir: string, tool: Tool, scenario: BenchmarkScena
 	const wallMs = performance.now() - start;
 	const outputBytes = dirSizeBytes(join(dir, tool.outDir));
 	verifyToolOutput(dir, tool, scenario);
-	const phases = tool.id.startsWith('tsbuild') ? parseTsbuildPhases(r.stdout + r.stderr) : undefined;
+	const phases = tool.id.startsWith('tsbuild') ? parseTsbuildPhases(r.stdout) ?? parseTsbuildPhases(`${r.stdout}\n${r.stderr}`) : undefined;
 	generateSyntheticProject(dir, scenario);
 	resetForTool(dir, tool, scenario);
 	const peakRssBytes = await measureToolMemory(tool, dir, scenario);
@@ -649,26 +699,31 @@ function renderArtifactTable(title: string, artifacts: Artifact[]): void {
 	console.log(`${c.dim}└─${c.reset}`);
 }
 
-function renderPhaseBreakdown(phases: Phases): void {
-	const total = phases.typeCheckMs + phases.transpileMs + phases.bundleDtsMs;
+/**
+ * Renders timings on a common scale without adding overlapping bundle children.
+ * @param phases - The compile and parallel output timings.
+ */
+export function renderPhaseBreakdown(phases: Phases): void {
+	const scale = Math.max(phases.typeCheckMs, phases.transpileMs, phases.bundleDtsMs);
 	const width = 32;
 	const rows: Array<[ string, number ]> = [
-		[ 'type-check/emit', phases.typeCheckMs ],
-		[ 'transpile', phases.transpileMs ],
-		[ 'bundle declarations', phases.bundleDtsMs ],
+		[ 'compile (type-check/emit)', phases.typeCheckMs ],
+		[ '  process declarations', phases.bundleDtsMs ],
+		[ '  transpile', phases.transpileMs ],
 	];
 	const longestLabel = rows.reduce((m, r) => Math.max(m, r[0].length), 0);
 	console.log(`\n${c.bold}${c.cyan}┌─ tsbuild phase breakdown (cold full build)${c.reset}`);
 	console.log(`${c.dim}│${c.reset}`);
 	for (let i = 0; i < rows.length; i++) {
 		const [ label, ms ] = rows[i];
-		const frac = total === 0 ? 0 : ms / total;
-		const cells = Math.max(1, Math.round(frac * width));
+		if (i === 1) { console.log(`${c.dim}│  bundle (parallel; durations overlap)${c.reset}`) }
+		const frac = scale === 0 ? 0 : ms / scale;
+		const cells = Math.round(frac * width);
 		const bar = '█'.repeat(cells).padEnd(width);
-		const pct = total === 0 ? '0%' : `${(frac * 100).toFixed(0)}%`;
+		const pct = scale === 0 ? '0%' : `${(frac * 100).toFixed(0)}%`;
 		console.log(`${c.dim}│${c.reset}  ${label.padEnd(longestLabel)}  ${`${ms} ms`.padStart(7)}  ${c.cyan}${bar}${c.reset}  ${c.dim}${pct}${c.reset}`);
 	}
-	console.log(`${c.dim}│  total: ${total} ms${c.reset}`);
+	console.log(`${c.dim}│  bars: % of longest phase; parallel children are not additive${c.reset}`);
 	console.log(`${c.dim}└─${c.reset}`);
 }
 
@@ -677,12 +732,17 @@ function renderPhaseBreakdown(phases: Phases): void {
 async function main(): Promise<void> {
 	const requestedScenario = process.argv.slice(2).find(arg => arg.startsWith('--scenario='))?.slice('--scenario='.length);
 	const smoke = process.argv.includes('--smoke');
-	const saveResults = !process.argv.includes('--no-save');
+	const toolPattern = process.argv.slice(2).find(arg => arg.startsWith('--tools='))?.slice('--tools='.length);
+	const toolFilter = toolPattern === undefined ? undefined : new RegExp(toolPattern);
+	const saveResults = !process.argv.includes('--no-save') && toolFilter === undefined;
 	const selectedScenarios = requestedScenario === undefined
 		? SCENARIOS
 		: SCENARIOS.filter(scenario => scenario.id === requestedScenario);
 	if (selectedScenarios.length === 0) {
 		throw new Error(`Unknown scenario '${requestedScenario}'. Choose one of: ${SCENARIOS.map(scenario => scenario.id).join(', ')}`);
+	}
+	if (toolFilter !== undefined && toolsForMode(true, toolFilter).length + toolsForMode(false, toolFilter).length === 0) {
+		throw new Error(`No tools match --tools=${toolPattern}`);
 	}
 
 	ensureTsbuildBuilt();
@@ -697,11 +757,11 @@ async function main(): Promise<void> {
 		console.log(`${c.dim}project: ${dir}${c.reset}\n`);
 
 		generateSyntheticProject(dir, artifactScenario);
-		prewarm(dir, artifactScenario);
+		if ([ ...toolsForMode(true, toolFilter), ...toolsForMode(false, toolFilter) ].some(tool => !tool.id.startsWith('tsbuild'))) prewarm(dir, artifactScenario);
 
 		if (smoke) {
 			console.log(`${c.yellow}Smoke run: one build per tool and scenario; timing results are not collected.${c.reset}`);
-			runSmoke(dir, selectedScenarios);
+			runSmoke(dir, selectedScenarios, toolFilter);
 			console.log(`\n${c.dim}Skipped saving results (--smoke).${c.reset}`);
 		} else {
 			console.log(`\n${c.bold}Running mitata bench (adaptive sampling — slower benches get fewer samples)…${c.reset}\n`);
@@ -710,14 +770,10 @@ async function main(): Promise<void> {
 				summary(() => {
 					for (const scenario of selectedScenarios) {
 						for (const dts of [ true, false ]) {
-							const tools = toolsForMode(dts);
+							const tools = toolsForMode(dts, toolFilter);
 							group(dts ? `Full · ${scenario.label} · type-check + bundle + dts` : `No dts · ${scenario.label} · type-check + bundle`, () => {
 								for (const tool of tools) {
-									bench(tool.id, function* () {
-										generateSyntheticProject(dir, scenario);
-										resetForTool(dir, tool, scenario);
-										yield { heap: false, bench: () => { execTool(tool, dir, scenario); } };
-									});
+									bench(tool.id, createToolBenchmark(dir, tool, scenario));
 								}
 							});
 						}
@@ -731,7 +787,7 @@ async function main(): Promise<void> {
 			for (const scenario of selectedScenarios) {
 				for (const dts of [ true, false ]) {
 					const artifacts: Artifact[] = [];
-					for (const tool of toolsForMode(dts)) {
+					for (const tool of toolsForMode(dts, toolFilter)) {
 						process.stdout.write(`  ${tool.id.padEnd(24)} `);
 						const artifact = await measureArtifact(dir, tool, scenario);
 						artifacts.push(artifact);

@@ -30,6 +30,12 @@ jobs:
       - run: pnpm type-check
       - run: pnpm test:coverage
       - run: pnpm build
+      - name: Smoke test the built CLI
+        run: |
+          node dist/cli.js --version
+          output="$(node dist/cli.js --noEmit)"
+          echo "$output"
+          grep -q "Build succeeded" <<< "$output"
       - name: Upload coverage to Codecov
         if: matrix.node-version == 26
         uses: codecov/codecov-action@v7

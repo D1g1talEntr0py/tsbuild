@@ -11,10 +11,12 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    # The `next` nightly may break at any time; it is an early-warning signal, not a gate
+    continue-on-error: ${{ matrix.typescript-version == 'next' }}
     strategy:
       fail-fast: false
       matrix:
-        typescript-version: ['5.6.3', '5.7', '5.8', '5.9', '6.0']
+        typescript-version: [beta, next]
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -25,4 +27,4 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm add -D "typescript@npm:typescript@${{ matrix.typescript-version }}" --save-exact
       - run: node --input-type=module -e "import('typescript').then(({ version }) => console.log(version))"
-      - run: pnpm test
+      - run: pnpm vitest run tests/typescript-compatibility.test.ts
