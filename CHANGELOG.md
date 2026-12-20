@@ -1,3 +1,9 @@
+## [4.0.1](https://github.com/D1g1talEntr0py/tsbuild/compare/v4.0.0...v4.0.1) (2026-12-20)
+
+### Bug Fixes
+
+* **benchmark:** update tool selection to use literal names and enhance smoke check description ([4490a96](https://github.com/D1g1talEntr0py/tsbuild/commit/4490a96a60ad11e142e5e01271999600ac87f7a0))
+
 # [4.0.0](https://github.com/D1g1talEntr0py/tsbuild/compare/v3.2.0...v4.0.0) (2026-12-20)
 
 * fix(config)!: unify project and CLI option resolution ([da936c3](https://github.com/D1g1talEntr0py/tsbuild/commit/da936c34ce624b38271b8007bcfe3554abc46b6e))
