@@ -676,8 +676,8 @@ pnpm lint
 # Build-speed benchmark
 pnpm bench
 
-# Focused smoke check (no saved results)
-pnpm bench -- --scenario=small --smoke --no-save
+# Focused smoke check of both tsbuild modes (no saved results)
+pnpm bench -- --tools=tsbuild --scenario=small --smoke
 
 # Declaration structure/type quality against regular tsc emit
 pnpm bench:dts
@@ -690,7 +690,8 @@ pnpm perf:profile
 ```
 
 The performance benchmark force-builds the local CLI and regenerates/resets each
-isolated fixture before every timed build. Its phase chart shows compile time and
+isolated fixture before every timed build. `--tools` takes a literal tool name,
+not a regular expression. Filtered runs never save results. Its phase chart shows compile time and
 the parallel declaration-processing and transpilation timings separately; those
 children overlap and are not additive.
 

@@ -28,7 +28,7 @@
  *   pnpm bench
  *   pnpm bench -- --scenario=multi-entry
  *   pnpm bench -- --scenario=small --smoke --no-save
- *   pnpm bench -- --tools=^tsbuild --scenario=standard   (tool-id regex; filtered runs are never saved)
+ *   pnpm bench -- --tools=tsbuild --scenario=standard   (literal tool name; filtered runs are never saved)
  */
 import { bench, group, summary, barplot, run as mitataRun } from 'mitata';
 import { execSync, spawnSync, execFileSync, execFile } from 'node:child_process';
@@ -512,9 +512,9 @@ function obuildTool(opts: { dts: boolean }): Tool {
 /**
  * Returns pinned comparison tools with or without declaration emission.
  * @param dts - Whether the tools emit declarations.
- * @param filter - Optional tool-id filter.
+ * @param toolName - Optional literal tool name, without mode labels.
  */
-export function toolsForMode(dts: boolean, filter?: RegExp): Tool[] {
+export function toolsForMode(dts: boolean, toolName?: string): Tool[] {
 	const tools = [
 		tsbuildTool({ dts }),
 		tsupTool({ dts }),
@@ -522,7 +522,7 @@ export function toolsForMode(dts: boolean, filter?: RegExp): Tool[] {
 		unbuildTool({ dts }),
 		obuildTool({ dts }),
 	];
-	return filter === undefined ? tools : tools.filter(tool => filter.test(tool.id));
+	return toolName === undefined ? tools : tools.filter(tool => tool.id.split(' ', 1)[0] === toolName);
 }
 
 function verifyToolOutput(dir: string, tool: Tool, scenario: BenchmarkScenario): void {
@@ -535,9 +535,9 @@ function verifyToolOutput(dir: string, tool: Tool, scenario: BenchmarkScenario):
 	}
 }
 
-function runSmoke(dir: string, scenarios: BenchmarkScenario[], filter?: RegExp): void {
+function runSmoke(dir: string, scenarios: BenchmarkScenario[], toolName?: string): void {
 	for (const scenario of scenarios) {
-		for (const tool of [...toolsForMode(true, filter), ...toolsForMode(false, filter)]) {
+		for (const tool of [...toolsForMode(true, toolName), ...toolsForMode(false, toolName)]) {
 			generateSyntheticProject(dir, scenario);
 			resetForTool(dir, tool, scenario);
 			execTool(tool, dir, scenario);
@@ -732,17 +732,16 @@ export function renderPhaseBreakdown(phases: Phases): void {
 async function main(): Promise<void> {
 	const requestedScenario = process.argv.slice(2).find(arg => arg.startsWith('--scenario='))?.slice('--scenario='.length);
 	const smoke = process.argv.includes('--smoke');
-	const toolPattern = process.argv.slice(2).find(arg => arg.startsWith('--tools='))?.slice('--tools='.length);
-	const toolFilter = toolPattern === undefined ? undefined : new RegExp(toolPattern);
-	const saveResults = !process.argv.includes('--no-save') && toolFilter === undefined;
+	const toolName = process.argv.slice(2).find(arg => arg.startsWith('--tools='))?.slice('--tools='.length);
+	const saveResults = !process.argv.includes('--no-save') && toolName === undefined;
 	const selectedScenarios = requestedScenario === undefined
 		? SCENARIOS
 		: SCENARIOS.filter(scenario => scenario.id === requestedScenario);
 	if (selectedScenarios.length === 0) {
 		throw new Error(`Unknown scenario '${requestedScenario}'. Choose one of: ${SCENARIOS.map(scenario => scenario.id).join(', ')}`);
 	}
-	if (toolFilter !== undefined && toolsForMode(true, toolFilter).length + toolsForMode(false, toolFilter).length === 0) {
-		throw new Error(`No tools match --tools=${toolPattern}`);
+	if (toolName !== undefined && toolsForMode(true, toolName).length + toolsForMode(false, toolName).length === 0) {
+		throw new Error(`No tools match --tools=${toolName}. Use a literal tool name, such as --tools=tsbuild.`);
 	}
 
 	ensureTsbuildBuilt();
@@ -757,11 +756,11 @@ async function main(): Promise<void> {
 		console.log(`${c.dim}project: ${dir}${c.reset}\n`);
 
 		generateSyntheticProject(dir, artifactScenario);
-		if ([ ...toolsForMode(true, toolFilter), ...toolsForMode(false, toolFilter) ].some(tool => !tool.id.startsWith('tsbuild'))) prewarm(dir, artifactScenario);
+		if ([ ...toolsForMode(true, toolName), ...toolsForMode(false, toolName) ].some(tool => !tool.id.startsWith('tsbuild'))) prewarm(dir, artifactScenario);
 
 		if (smoke) {
 			console.log(`${c.yellow}Smoke run: one build per tool and scenario; timing results are not collected.${c.reset}`);
-			runSmoke(dir, selectedScenarios, toolFilter);
+			runSmoke(dir, selectedScenarios, toolName);
 			console.log(`\n${c.dim}Skipped saving results (--smoke).${c.reset}`);
 		} else {
 			console.log(`\n${c.bold}Running mitata bench (adaptive sampling — slower benches get fewer samples)…${c.reset}\n`);
@@ -770,7 +769,7 @@ async function main(): Promise<void> {
 				summary(() => {
 					for (const scenario of selectedScenarios) {
 						for (const dts of [ true, false ]) {
-							const tools = toolsForMode(dts, toolFilter);
+							const tools = toolsForMode(dts, toolName);
 							group(dts ? `Full · ${scenario.label} · type-check + bundle + dts` : `No dts · ${scenario.label} · type-check + bundle`, () => {
 								for (const tool of tools) {
 									bench(tool.id, createToolBenchmark(dir, tool, scenario));
@@ -787,7 +786,7 @@ async function main(): Promise<void> {
 			for (const scenario of selectedScenarios) {
 				for (const dts of [ true, false ]) {
 					const artifacts: Artifact[] = [];
-					for (const tool of toolsForMode(dts, toolFilter)) {
+					for (const tool of toolsForMode(dts, toolName)) {
 						process.stdout.write(`  ${tool.id.padEnd(24)} `);
 						const artifact = await measureArtifact(dir, tool, scenario);
 						artifacts.push(artifact);

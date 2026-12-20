@@ -134,6 +134,19 @@ describe('benchmark phases', () => {
 	});
 });
 
+describe('benchmark tool selection', () => {
+	it('selects the named tool in both declaration modes', () => {
+		expect(toolsForMode(true, 'tsbuild').map(tool => tool.id)).toEqual([ 'tsbuild' ]);
+		expect(toolsForMode(false, 'tsbuild').map(tool => tool.id)).toEqual([ 'tsbuild (compilerOptions.declaration=false)' ]);
+		expect(toolsForMode(true, 'tsup').map(tool => tool.id)).toEqual([ 'tsup --dts' ]);
+	});
+
+	it.each([ '^tsbuild', '.*', 'ts', '' ])('does not interpret %j as a pattern or partial name', toolName => {
+		expect(toolsForMode(true, toolName)).toEqual([]);
+		expect(toolsForMode(false, toolName)).toEqual([]);
+	});
+});
+
 describe('benchmark setup', () => {
 	it('regenerates and resets the fixture in every untimed mitata parameter, before spawning the build', async () => {
 		vi.useRealTimers();
