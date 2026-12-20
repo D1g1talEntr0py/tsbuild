@@ -13,6 +13,8 @@ interface QueuedPendingChange extends PendingFileChange {
 	version: number;
 }
 
+const ordinaryChangeDelayMs = 25;
+
 /** Inputs needed to filter watcher events and dispatch serial rebuilds. */
 export type RebuildQueueOptions = {
 	renameTimeoutMs: number;
@@ -53,6 +55,7 @@ export function formatPendingChangeSummary(changes: ReadonlyArray<PendingFileCha
 /** Owns watcher-event deduplication, content filtering, and serial rebuild scheduling. */
 export class RebuildQueue implements Closable, Disposable {
 	#rebuildDispatch: NodeJS.Timeout | undefined;
+	#rebuildDispatchUsesRenameDelay = false;
 	#renameCycleTimer: NodeJS.Timeout | undefined;
 	#renameCycleDeadline = 0;
 	#queueRevision = 0;
@@ -153,6 +156,8 @@ export class RebuildQueue implements Closable, Disposable {
 			this.#rebuildDispatch = undefined;
 		}
 
+		this.#rebuildDispatchUsesRenameDelay = false;
+
 		if (this.#renameCycleTimer !== undefined) {
 			clearTimeout(this.#renameCycleTimer);
 			this.#renameCycleTimer = undefined;
@@ -244,7 +249,18 @@ export class RebuildQueue implements Closable, Disposable {
 		return performance.now() <= this.#renameCycleDeadline;
 	}
 
-	/** Queues one rebuild after Watchr's rename-pairing window. */
+	/** Returns whether the work needs Watchr's rename-pairing window instead of the ordinary edit delay. */
+	#usesRenameDelay(): boolean {
+		if (this.#isRenameCycleActive() || this.#deferredChanges.some(({ event }) => event !== 'change')) { return true }
+
+		for (const { event } of this.#pendingChanges.values()) {
+			if (event !== 'change') { return true }
+		}
+
+		return false;
+	}
+
+	/** Queues one rebuild; ordinary edits never reset an already scheduled short timer. */
 	#requestRebuild() {
 		if (this.#stopped) { return }
 
@@ -255,18 +271,22 @@ export class RebuildQueue implements Closable, Disposable {
 
 		if (!this.#hasPendingWork()) { return }
 
+		const usesRenameDelay = this.#usesRenameDelay();
+
 		if (this.#rebuildDispatch !== undefined) {
-			if (!this.#isRenameCycleActive()) { return }
+			if (!this.#isRenameCycleActive() && (!usesRenameDelay || this.#rebuildDispatchUsesRenameDelay)) { return }
 
 			clearTimeout(this.#rebuildDispatch);
 			this.#rebuildDispatch = undefined;
 		}
 
+		this.#rebuildDispatchUsesRenameDelay = usesRenameDelay;
 		this.#rebuildDispatch = setTimeout(() => {
 			this.#rebuildDispatch = undefined;
+			this.#rebuildDispatchUsesRenameDelay = false;
 			this.#dispatchRevision = this.#queueRevision;
 			void this.#triggerRebuild(this.#dispatchRevision);
-		}, this.#options.renameTimeoutMs + 1);
+		}, usesRenameDelay ? this.#options.renameTimeoutMs + 1 : ordinaryChangeDelayMs);
 	}
 
 	/**

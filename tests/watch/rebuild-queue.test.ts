@@ -16,7 +16,7 @@ const nextPath = Paths.absolute('/project/renamed.ts');
 const otherPath = Paths.absolute('/project/other.ts');
 const stats = (size: number, modifiedTimeMs: number): WatchrStats => ({ size, modifiedTimeMs } as WatchrStats);
 const settle = async (): Promise<void> => {
-	await new Promise<void>((resolve) => setTimeout(resolve, 25));
+	await new Promise<void>((resolve) => setTimeout(resolve, 50));
 	await new Promise<void>((resolve) => setImmediate(resolve));
 };
 const rebuild = vi.fn<RebuildQueueOptions['rebuild']>();
@@ -62,6 +62,67 @@ describe('RebuildQueue', () => {
 		expect(readFile).toHaveBeenCalledTimes(1);
 		await settle();
 		expect(rebuild).toHaveBeenCalledTimes(1);
+	});
+
+	it('dispatches ordinary edits after 25 ms without resetting the short timer for a later change', async () => {
+		vi.useFakeTimers({ toFake: [ 'setTimeout', 'clearTimeout', 'Date', 'performance' ] });
+		try {
+			queue = new RebuildQueue({ renameTimeoutMs: 150, sourceText, rebuild, onError });
+			vol.writeFileSync(otherPath, 'two');
+			queue.enqueue('change', stats(3, 1), path);
+			await vi.advanceTimersByTimeAsync(20);
+			queue.enqueue('change', stats(3, 2), otherPath);
+			await vi.advanceTimersByTimeAsync(4);
+			expect(rebuild).not.toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(1);
+			await new Promise<void>((resolve) => setImmediate(resolve));
+			expect(rebuild).toHaveBeenCalledOnce();
+			expect(rebuild.mock.calls[0]![0]).toMatchObject([ { event: 'change', path }, { event: 'change', path: otherPath } ]);
+		} finally {
+			queue.stop();
+			vi.useRealTimers();
+		}
+	});
+
+	it.each([ 'add', 'unlink', 'rename' ] as const)('keeps the rename timeout for %s and mixed edits', async (event) => {
+		vi.useFakeTimers({ toFake: [ 'setTimeout', 'clearTimeout', 'Date', 'performance' ] });
+		try {
+			queue = new RebuildQueue({ renameTimeoutMs: 150, sourceText, rebuild, onError });
+			queue.enqueue('change', stats(3, 1), path);
+			await vi.advanceTimersByTimeAsync(20);
+			queue.enqueue(event, undefined, otherPath, event === 'rename' ? nextPath : undefined);
+			await vi.advanceTimersByTimeAsync(100);
+			queue.enqueue('change', stats(3, 2), path);
+			await vi.advanceTimersByTimeAsync(event === 'rename' ? 150 : 50);
+			expect(rebuild).not.toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(1);
+			await new Promise<void>((resolve) => setImmediate(resolve));
+			expect(rebuild).toHaveBeenCalledOnce();
+			expect(rebuild.mock.calls[0]![0]).toMatchObject([ { event, path: otherPath }, { event: 'change', path } ]);
+		} finally {
+			queue.stop();
+			vi.useRealTimers();
+		}
+	});
+
+	it('keeps resetting an active rename cycle for unrelated edits without resetting an ordinary batch', async () => {
+		vi.useFakeTimers({ toFake: [ 'setTimeout', 'clearTimeout', 'Date', 'performance' ] });
+		try {
+			queue = new RebuildQueue({ renameTimeoutMs: 150, sourceText, rebuild, onError });
+			vol.writeFileSync(otherPath, 'two');
+			queue.enqueue('rename', undefined, path, nextPath);
+			await vi.advanceTimersByTimeAsync(100);
+			queue.enqueue('change', stats(3, 1), otherPath);
+			await vi.advanceTimersByTimeAsync(100);
+			expect(rebuild).not.toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(51);
+			await new Promise<void>((resolve) => setImmediate(resolve));
+			expect(rebuild).toHaveBeenCalledOnce();
+			expect(rebuild.mock.calls[0]![0]).toMatchObject([ { event: 'rename', path, nextPath }, { event: 'change', path: otherPath } ]);
+		} finally {
+			queue.stop();
+			vi.useRealTimers();
+		}
 	});
 
 	it('reports a rejected rebuild through onError and keeps dispatching later changes', async () => {
@@ -255,6 +316,49 @@ describe('RebuildQueue', () => {
 		released.resolve();
 		await vi.waitFor(() => expect(rebuild).toHaveBeenCalledTimes(2));
 		expect(rebuild.mock.calls[1]![0]).toMatchObject([ { event: 'unlink', path: otherPath } ]);
+	});
+
+	it('keeps each rebuild promise in flight and never overlaps queued ordinary edits', async () => {
+		const firstStarted = Promise.withResolvers<void>();
+		const releaseFirst = Promise.withResolvers<void>();
+		const secondStarted = Promise.withResolvers<void>();
+		const releaseSecond = Promise.withResolvers<void>();
+		let active = 0;
+		let maximumActive = 0;
+		rebuild.mockImplementation(async () => {
+			active++;
+			maximumActive = Math.max(maximumActive, active);
+			try {
+				if (rebuild.mock.calls.length === 1) {
+					firstStarted.resolve();
+					await releaseFirst.promise;
+				} else if (rebuild.mock.calls.length === 2) {
+					secondStarted.resolve();
+					await releaseSecond.promise;
+				}
+			} finally { active-- }
+		});
+
+		queue.enqueue('change', stats(3, 1), path);
+		await firstStarted.promise;
+		vol.writeFileSync(path, 'two');
+		queue.enqueue('change', stats(3, 2), path);
+		await settle();
+		expect(rebuild).toHaveBeenCalledOnce();
+		expect(active).toBe(1);
+
+		releaseFirst.resolve();
+		await secondStarted.promise;
+		vol.writeFileSync(path, 'six');
+		queue.enqueue('change', stats(3, 3), path);
+		await settle();
+		expect(rebuild).toHaveBeenCalledTimes(2);
+		expect(active).toBe(1);
+
+		releaseSecond.resolve();
+		await vi.waitFor(() => expect(rebuild).toHaveBeenCalledTimes(3));
+		expect(active).toBe(0);
+		expect(maximumActive).toBe(1);
 	});
 
 	it('suppresses renamed-path events during rebuild but dispatches unrelated pending changes', async () => {
