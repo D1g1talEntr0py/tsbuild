@@ -1,3 +1,9 @@
+## [4.0.2](https://github.com/D1g1talEntr0py/tsbuild/compare/v4.0.1...v4.0.2) (2026-12-20)
+
+### Bug Fixes
+
+* **tests:** update UnsupportedSyntaxError test to correctly truncate long node text ([0d2f94e](https://github.com/D1g1talEntr0py/tsbuild/commit/0d2f94e12d6b9dba4f6c200ca1beadcdb7dea3a5))
+
 ## [4.0.1](https://github.com/D1g1talEntr0py/tsbuild/compare/v4.0.0...v4.0.1) (2026-12-20)
 
 ### Bug Fixes
