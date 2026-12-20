@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { externalModulesPlugin } from 'src/plugins/external-modules';
+import { externalModulesPlugin } from '../../src/plugins/external-modules';
 import type { OnResolveArgs, OnResolveResult, PluginBuild } from 'esbuild';
 
 describe('externalModulesPlugin', () => {

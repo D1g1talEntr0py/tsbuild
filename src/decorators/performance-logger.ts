@@ -1,53 +1,28 @@
-import { TextFormat } from '../text-formatter';
-import { Logger } from '../logger';
-import { Files } from '../files';
+import { TextFormat } from '../logging/text-formatter';
+import { Logger } from '../logging/logger';
+import { formatDuration } from '../logging/format';
+import { Files } from '../shared/files';
 import { closeOnExit } from './close-on-exit';
 import { PerformanceObserver, performance, type PerformanceEntryList } from 'node:perf_hooks';
-import { AsyncLocalStorage } from 'node:async_hooks';
-import { BuildOutputStyle, buildOutputStyles, isBuildOutputStyle } from '../build-output-style';
-import { PerformancePhase } from '../performance-phase';
-import type { PerformanceMeasureOptions, DetailedPerformanceEntry, Closable, WrittenFile, MethodFunction, PerformanceSubStep } from '../@types';
+import { BuildOutputStyle } from '../logging/build-output-style';
+import { PerformancePhase } from '../logging/performance-phase';
+import { type BuildContext, buildPhaseOrder, buildPhases, calculateOverhead, getBuildContext, runInBuildContext } from './build-context';
+import type { Closable } from '../shared/types';
+import type { DetailedPerformanceMeasureOptions, DetailedPerformanceEntry, PerformanceSubStep } from '../logging/types';
 
-type PhaseMeasurement = { duration: number, result?: WrittenFile[] };
-type BuildPerformanceContext = { measurements: Map<PerformancePhase, PhaseMeasurement>, outputStyle: BuildOutputStyle, interactive: boolean };
+/**
+ * Type representing a method function signature with typed this, arguments, and return type.
+ * Used to avoid inlining the method signature type repeatedly in decorator code.
+ *
+ * @template T - The type of 'this' context for the method
+ * @template A - The types of the method arguments as a tuple
+ * @template R - The return type of the method
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- defaults must accept any method shape
+type MethodFunction<T = any, A extends any[] = any[], R = any> = (this: T, ...args: A) => R;
 
 const type = 'measure';
 const groupedPhases = new Set<PerformancePhase>([ PerformancePhase.DECLARATIONS, PerformancePhase.TRANSPILE ]);
-const buildPhaseOrder = [ PerformancePhase.INITIALIZATION, PerformancePhase.COMPILE, PerformancePhase.BUNDLE, PerformancePhase.DECLARATIONS, PerformancePhase.TRANSPILE ];
-const buildPhases = new Set<PerformancePhase>(buildPhaseOrder);
-const buildPhaseMeasurements = new AsyncLocalStorage<BuildPerformanceContext>();
-
-/**
- * Selects the output layout for the build currently running in this async context.
- * @param outputStyle - The configured build report style.
- * @param interactive - Whether the report may prompt for keyboard input (only while the process is kept alive, e.g. watch mode).
- */
-function setBuildOutputStyle(outputStyle: unknown, interactive = false): void {
-	const buildContext = buildPhaseMeasurements.getStore();
-
-	if (buildContext !== undefined) {
-		if (outputStyle === undefined || isBuildOutputStyle(outputStyle)) {
-			buildContext.outputStyle = outputStyle ?? BuildOutputStyle.SUMMARY;
-		} else {
-			const invalidValue = outputStyle !== null && (typeof outputStyle === 'object' || typeof outputStyle === 'function') ? typeof outputStyle : String(outputStyle);
-			Logger.warn(`Invalid build report style: ${invalidValue}. Valid values: ${buildOutputStyles.join(', ')}. Falling back to "${BuildOutputStyle.SUMMARY}".`);
-			buildContext.outputStyle = BuildOutputStyle.SUMMARY;
-		}
-		buildContext.interactive = interactive;
-	}
-}
-
-/**
- * Calculates build time not represented by the displayed critical-path phases.
- * @param buildDuration - End-to-end build duration
- * @param measurements - Phase measurements captured within the current build
- * @returns Displayed overhead in milliseconds
- */
-function calculateOverhead(buildDuration: number, measurements: ReadonlyMap<PerformancePhase, PhaseMeasurement>) {
-	const duration = (phase: PerformancePhase) => Math.trunc(measurements.get(phase)?.duration ?? 0);
-
-	return Math.max(0, Math.trunc(buildDuration) - duration(PerformancePhase.INITIALIZATION) - duration(PerformancePhase.COMPILE) - duration(PerformancePhase.BUNDLE));
-}
 
 /** A class that logs the performance of methods using the Performance API */
 @closeOnExit
@@ -66,7 +41,7 @@ class PerformanceLogger implements Closable {
 	 * @returns A Stage 3 method decorator that measures execution time of the decorated method
 	 */
 	measure(phase: PerformancePhase, ...childPhases: PerformancePhase[]) {
-		const _measure = <R>(propertyKey: string, result: R, startTime: number, options: PerformanceMeasureOptions<R>, buildContext: BuildPerformanceContext | undefined): R => {
+		const _measure = <R>(propertyKey: string, result: R, startTime: number, options: DetailedPerformanceMeasureOptions<R>, buildContext: BuildContext | undefined): R => {
 			// Mark the start time of the performance measurement for the given property key
 			({ startTime: options.end } = performance.mark(propertyKey));
 
@@ -76,8 +51,8 @@ class PerformanceLogger implements Closable {
 			const phaseMapper = (phase: PerformancePhase): PerformanceSubStep[] => {
 				const measurement = phaseMeasurements?.get(phase);
 
-				return measurement === undefined ? [] : [{ name: phase, duration: PerformanceLogger.#formatDuration(measurement.duration), ms: Math.trunc(measurement.duration), result: measurement.result }];
-			}
+				return measurement === undefined ? [] : [{ name: phase, duration: formatDuration(measurement.duration), ms: Math.trunc(measurement.duration), result: measurement.result }];
+			};
 
 			if (phase === PerformancePhase.BUILD) {
 				if (phaseMeasurements !== undefined) {
@@ -111,16 +86,16 @@ class PerformanceLogger implements Closable {
 
 			return function(this: T, ...args: A): R {
 				const invoke = (): R => {
-					const buildContext = buildPhaseMeasurements.getStore();
+					const buildContext = getBuildContext();
 					const startTime = performance.mark(propertyKey).startTime;
-					const options: PerformanceMeasureOptions<R> = { start: startTime, detail: { phase } };
+					const options: DetailedPerformanceMeasureOptions<R> = { start: startTime, detail: { phase } };
 					const result = targetMethod.apply(this, args);
 
 					// Promise<R> collapses to R at runtime when R is itself a Promise; TS can't express that, hence the cast
 					return result instanceof Promise ? result.then((r: R) => _measure(propertyKey, r, startTime, options, buildContext)) as R : _measure(propertyKey, result, startTime, options, buildContext);
 				};
 
-				return phase === PerformancePhase.BUILD ? buildPhaseMeasurements.run({ measurements: new Map(), outputStyle: BuildOutputStyle.SUMMARY, interactive: false }, invoke) : invoke();
+				return phase === PerformancePhase.BUILD ? runInBuildContext(invoke) : invoke();
 			};
 		};
 	}
@@ -153,16 +128,16 @@ class PerformanceLogger implements Closable {
 			if (phase === PerformancePhase.BUILD) {
 				Logger.buildReport({
 					style: outputStyle ?? BuildOutputStyle.SUMMARY,
-					duration: PerformanceLogger.#formatDuration(duration),
+					duration: formatDuration(duration),
 					durationMs: Math.trunc(duration),
-					overhead: typeof overheadMs === 'number' ? PerformanceLogger.#formatDuration(overheadMs) : undefined,
+					overhead: typeof overheadMs === 'number' ? formatDuration(overheadMs) : undefined,
 					overheadMs,
 					phases,
 					success: !process.exitCode,
 					interactive
 				});
 			} else {
-				Logger.step(`${phase} ${TextFormat.dim(`(${PerformanceLogger.#formatDuration(duration)})`)}`);
+				Logger.step(`${phase} ${TextFormat.dim(`(${formatDuration(duration)})`)}`);
 				if (steps?.length) { Logger.subSteps(steps, phase === PerformancePhase.BUNDLE) }
 
 				// If there are result files, log them with tree formatting
@@ -174,22 +149,6 @@ class PerformanceLogger implements Closable {
 			performance.clearMarks(name);
 		}
 	}
-
-	/**
-	 * Formats the duration into a human-readable string.
-	 * @param duration - The duration to format.
-	 * @returns The formatted duration string.
-	 */
-	static #formatDuration(duration: number) {
-		const minutes = ~~(duration / 60000) % 60;
-		const seconds = ~~(duration / 1000) % 60;
-		const ms = ~~duration % 1000;
-
-		if (minutes > 0) { return `${minutes}m${seconds}s${ms}ms` }
-		if (seconds > 0) { return `${seconds}s${ms}ms` }
-
-		return `${ms}ms`;
-	}
 }
 
 const performanceLogger = new PerformanceLogger();
@@ -198,4 +157,4 @@ const measure: typeof PerformanceLogger.prototype.measure = performanceLogger.me
 /** Synchronously logs any measurements still queued for async observer delivery. */
 const flushPerformanceLog = (): void => performanceLogger.flush();
 
-export { measure as logPerformance, flushPerformanceLog, setBuildOutputStyle };
+export { measure as logPerformance, flushPerformanceLog };

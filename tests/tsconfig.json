@@ -3,8 +3,7 @@
 	"compilerOptions": {
 		"noEmit": true,
 		"rootDir": "..",
-		"isolatedDeclarations": false,
-		"paths": { "src/*": [ "../src/*" ] }
+		"isolatedDeclarations": false
 	},
-	"include": [ "./**/*.ts", "../src/@types/*.ts" ]
+	"include": [ "./**/*.ts", "../scripts/**/*.ts", "../src/globals.d.ts" ]
 }

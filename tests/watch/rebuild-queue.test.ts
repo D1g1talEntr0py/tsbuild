@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { vol } from 'memfs';
 import { readFile } from 'node:fs/promises';
 import { RebuildQueue, formatPendingChangeSummary, isRenameEvent } from '../../src/watch/rebuild-queue';
-import { Paths } from '../../src/paths';
+import { Paths } from '../../src/shared/paths';
 import type { WatchrStats } from '@d1g1tal/watchr';
 import type { RebuildQueueOptions } from '../../src/watch/rebuild-queue';
 

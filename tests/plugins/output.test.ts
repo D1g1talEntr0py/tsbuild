@@ -12,8 +12,8 @@ vi.mock('node:fs/promises', async () => {
 
 import { vol, fs as memfs } from 'memfs';
 import { join } from 'node:path';
-import { createWriteOutputPlugin } from 'src/plugins/output';
-import type { AbsolutePath, WrittenFile } from 'src/@types';
+import { createWriteOutputPlugin } from '../../src/plugins/output';
+import type { AbsolutePath, WrittenFile } from '../../src/shared/types';
 import type { BuildResult, Metafile, OnEndResult, OutputFile, PluginBuild } from 'esbuild';
 
 const outputDir = '/test-output' as AbsolutePath;

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProjectWatcher } from '../../src/watch/project-watcher';
-import { Paths } from '../../src/paths';
-import { Logger } from '../../src/logger';
+import { Paths } from '../../src/shared/paths';
+import { Logger } from '../../src/logging/logger';
 import { flushPerformanceLog } from '../../src/decorators/performance-logger';
 import type { ProjectWatcherOptions } from '../../src/watch/project-watcher';
 import type { Watchr, WatchrStats, WatchrState } from '@d1g1tal/watchr';

@@ -1,16 +1,16 @@
 import { vi, describe, it, expect, afterEach, onTestFinished } from 'vitest';
 import { writeFile, readFile, stat, rename, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import { TypeScriptProject } from '../../src/type-script-project';
-import { processManager } from '../../src/process-manager';
-import { Files } from '../../src/files';
-import { Logger } from '../../src/logger';
-import { Paths } from '../../src/paths';
+import { TypeScriptProject } from '../../src/project/type-script-project';
+import { processManager } from '../../src/runtime/process-manager';
+import { Files } from '../../src/shared/files';
+import { Logger } from '../../src/logging/logger';
+import { Paths } from '../../src/shared/paths';
 import { ProjectWatcher } from '../../src/watch/project-watcher';
-import { TestHelper } from '../scripts/test-helper';
+import { TestHelper } from '../helpers/test-helper';
 import { bundleDeclarations } from '../../src/dts/declaration-bundler';
-import { WatchrStats, type WatchrEventHandler } from '@d1g1tal/watchr';
-import type { AbsolutePath } from '../../src/@types';
+import { Watchr, WatchrStats, type WatchrEventHandler } from '@d1g1tal/watchr';
+import type { AbsolutePath } from '../../src/shared/types';
 
 vi.mock('../../src/dts/declaration-bundler', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('../../src/dts/declaration-bundler')>();
@@ -31,7 +31,7 @@ vi.mock('@d1g1tal/watchr', async (importOriginal) => {
 });
 
 const readUtf8 = (path: string): Promise<string> => readFile(path, 'utf8');
-let watchCallback: WatchrEventHandler<'all'> | undefined;
+let watchCallback: WatchrEventHandler | undefined;
 const eventStats = (size: number, modifiedTimeMs: number): WatchrStats => ({ size, modifiedTimeMs } as WatchrStats);
 
 describe('TypeScriptProject - Watch Mode', () => {
@@ -180,6 +180,74 @@ describe('TypeScriptProject - Watch Mode', () => {
 				expect(await readUtf8(join(dir, 'dist/index.d.ts'))).toContain(`version = ${value}`);
 				expect(process.exitCode).toBeUndefined();
 			}, { timeout: 7_500, interval: 100 });
+		}
+	});
+
+	it('serializes rapidly queued edits and emits both JavaScript and declarations for each build', { timeout: 15_000 }, async () => {
+		const { dir, cleanup: c } = await TestHelper.createTempProject({
+			files: { 'src/index.ts': 'export const version = 1;' },
+			tsconfig: { tsbuild: { clean: false } }
+		});
+		cleanup = c;
+		const watchStart = vi.spyOn(Watchr.prototype, 'start').mockImplementation(function (this: Watchr) { return Promise.resolve(this) });
+		project = new TypeScriptProject(dir, { cli: { watch: true } });
+		const originalBuild = project.build.bind(project);
+		const firstFinished = Promise.withResolvers<void>();
+		const releaseFirst = Promise.withResolvers<void>();
+		const indexPath = join(dir, 'src/index.ts');
+		const outputs = async () => ({
+			js: await readUtf8(join(dir, 'dist/index.js')),
+			dts: await readUtf8(join(dir, 'dist/index.d.ts'))
+		});
+		const change = async (value: number) => {
+			await writeFile(indexPath, `export const version = ${value};`);
+			const fileStats = await stat(indexPath);
+			watchCallback?.({ type: 'change', stats: eventStats(fileStats.size, fileStats.mtimeMs + value), path: indexPath, initial: false });
+		};
+		let active = 0;
+		let maximumActive = 0;
+		const built: Awaited<ReturnType<typeof outputs>>[] = [];
+		const build = vi.spyOn(project, 'build');
+
+		try {
+			await originalBuild();
+			expect(watchCallback).toBeDefined();
+			build.mockImplementation(async () => {
+				const attempt = ++active;
+				maximumActive = Math.max(maximumActive, active);
+				try {
+					const result = await originalBuild();
+					built.push(await outputs());
+					if (attempt === 1 && built.length === 1) {
+						firstFinished.resolve();
+						await releaseFirst.promise;
+					}
+					return result;
+				} finally { active-- }
+			});
+
+			await change(2);
+			await firstFinished.promise;
+			await change(3);
+			await new Promise<void>((resolve) => setTimeout(resolve, 200));
+			expect(build).toHaveBeenCalledOnce();
+			expect(active).toBe(1);
+			releaseFirst.resolve();
+
+			await vi.waitFor(() => expect(built).toHaveLength(2), { timeout: 7_500, interval: 25 });
+			expect(built[0]!.js).toMatch(/version\s*=\s*2\b/);
+			expect(built[0]!.dts).toContain('version = 2');
+			expect(built[1]!.js).toMatch(/version\s*=\s*3\b/);
+			expect(built[1]!.dts).toContain('version = 3');
+			expect(await outputs()).toEqual(built[1]);
+			expect(maximumActive).toBe(1);
+			expect(active).toBe(0);
+			expect(process.exitCode).toBeUndefined();
+		} finally {
+			releaseFirst.resolve();
+			await project.close();
+			build.mockRestore();
+			watchStart.mockRestore();
 		}
 	});
 

@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { performance } from 'perf_hooks';
 import type { MockInstance } from 'vitest';
-import { alwaysUndefined, PerformancePhase } from 'src/constants';
+import { alwaysUndefined } from '../../src/shared/constants';
+import { PerformancePhase } from '../../src/logging/performance-phase';
 
 describe('logPerformance', () => {
-	let logPerformance: typeof import('src/decorators/performance-logger').logPerformance;
+	let logPerformance: typeof import('../../src/decorators/performance-logger').logPerformance;
 	let stepSpy: MockInstance;
 	let successSpy: MockInstance;
 	let buildReportSpy: MockInstance;
@@ -14,10 +15,10 @@ describe('logPerformance', () => {
 		vi.spyOn(process, 'exit').mockImplementation(alwaysUndefined as never);
 		performance.clearMarks();
 		performance.clearMeasures();
-		({ logPerformance } = await import('src/decorators/performance-logger'));
+		({ logPerformance } = await import('../../src/decorators/performance-logger'));
 
 		// Spy on the real Logger to observe production-formatted call arguments while suppressing console noise.
-		const { Logger } = await import('src/logger');
+		const { Logger } = await import('../../src/logging/logger');
 		stepSpy = vi.spyOn(Logger, 'step').mockImplementation(() => {});
 		vi.spyOn(Logger, 'separator').mockImplementation(() => {});
 		successSpy = vi.spyOn(Logger, 'success').mockImplementation(() => {});
@@ -26,7 +27,7 @@ describe('logPerformance', () => {
 	});
 
 	afterEach(async () => {
-		const { processManager } = await import('src/process-manager');
+		const { processManager } = await import('../../src/runtime/process-manager');
 		processManager.close();
 		vi.restoreAllMocks();
 		performance.clearMarks();
@@ -136,7 +137,7 @@ describe('logPerformance', () => {
 		});
 
 		it('clears performance measures and marks after flushing', async () => {
-			const { flushPerformanceLog } = await import('src/decorators/performance-logger');
+			const { flushPerformanceLog } = await import('../../src/decorators/performance-logger');
 			class Test {
 				@logPerformance(PerformancePhase.INITIALIZATION)
 				method(): void {}
@@ -155,7 +156,7 @@ describe('logPerformance', () => {
 
 	describe('flushPerformanceLog', () => {
 		it('logs queued measurements synchronously without waiting for observer delivery', async () => {
-			const { flushPerformanceLog } = await import('src/decorators/performance-logger');
+			const { flushPerformanceLog } = await import('../../src/decorators/performance-logger');
 
 			class Test {
 				@logPerformance(PerformancePhase.INITIALIZATION)
@@ -169,7 +170,7 @@ describe('logPerformance', () => {
 		});
 
 		it('is a no-op when nothing is queued', async () => {
-			const { flushPerformanceLog } = await import('src/decorators/performance-logger');
+			const { flushPerformanceLog } = await import('../../src/decorators/performance-logger');
 
 			stepSpy.mockClear();
 			flushPerformanceLog();
@@ -180,7 +181,7 @@ describe('logPerformance', () => {
 
 	describe('result logging', () => {
 		it('does not log non-file results', async () => {
-			const { flushPerformanceLog } = await import('src/decorators/performance-logger');
+			const { flushPerformanceLog } = await import('../../src/decorators/performance-logger');
 
 			class Test {
 				@logPerformance(PerformancePhase.COMPILE)
@@ -194,7 +195,7 @@ describe('logPerformance', () => {
 		});
 
 		it('logs written-file results', async () => {
-			const { flushPerformanceLog } = await import('src/decorators/performance-logger');
+			const { flushPerformanceLog } = await import('../../src/decorators/performance-logger');
 			const files = [{ path: 'dist/index.js', size: 42 }];
 
 			class Test {
@@ -257,7 +258,7 @@ describe('logPerformance', () => {
 	});
 
 	it('preserves output-style changes through the async build measurement callback', async () => {
-		const { setBuildOutputStyle } = await import('src/decorators/performance-logger');
+		const { setBuildOutputStyle } = await import('../../src/decorators/build-context');
 		class BuildRunner {
 			@logPerformance(PerformancePhase.BUILD)
 			async run(): Promise<void> {
@@ -276,8 +277,9 @@ describe('logPerformance', () => {
 		{ outputStyle: null, display: 'null' },
 		{ outputStyle: { toString: null, valueOf: null }, display: 'object' }
 	])('warns and uses the default report for invalid style $display', async ({ outputStyle, display }) => {
-		const { setBuildOutputStyle, flushPerformanceLog } = await import('src/decorators/performance-logger');
-		const { Logger } = await import('src/logger');
+		const { flushPerformanceLog } = await import('../../src/decorators/performance-logger');
+		const { setBuildOutputStyle } = await import('../../src/decorators/build-context');
+		const { Logger } = await import('../../src/logging/logger');
 		const warn = vi.spyOn(Logger, 'warn').mockImplementation(() => {});
 		class BuildRunner {
 			@logPerformance(PerformancePhase.BUILD)
@@ -292,7 +294,7 @@ describe('logPerformance', () => {
 	});
 
 	it('reports builds as non-interactive unless requested', async () => {
-		const { setBuildOutputStyle } = await import('src/decorators/performance-logger');
+		const { setBuildOutputStyle } = await import('../../src/decorators/build-context');
 		class BuildRunner {
 			@logPerformance(PerformancePhase.BUILD)
 			async run(interactive?: boolean): Promise<void> {

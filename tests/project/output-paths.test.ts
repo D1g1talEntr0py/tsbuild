@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fs, vol } from 'memfs';
 import { OutputPathValidator } from '../../src/project/output-paths';
-import { ConfigurationError } from '../../src/errors';
-import { Paths } from '../../src/paths';
+import { ConfigurationError } from '../../src/shared/errors';
+import { Paths } from '../../src/shared/paths';
 
 vi.mock('node:fs', async () => (await import('memfs')).fs);
 vi.mock('node:fs/promises', async () => (await import('memfs')).fs.promises);

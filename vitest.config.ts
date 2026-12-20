@@ -18,22 +18,20 @@ function esbuildDecorators(): Plugin {
 
 export default defineConfig({
 	plugins: [ esbuildDecorators() ],
-  resolve: {
-    alias: { 'src': new URL('./src', import.meta.url).pathname }
-  },
   test: {
     environment: 'node',
+    env: { FORCE_COLOR: '1' },
     globals: false,
     pool: 'forks',
     testTimeout: 15_000,
-    setupFiles: [ './tests/scripts/setup.ts' ],
+    setupFiles: [ './tests/helpers/setup.ts' ],
     server: { deps: { external: [ /[/\\]tsnode[/\\]/ ] } },
 		typecheck: { enabled: false },
     coverage: {
       reporter: [ 'text', 'json' ],
 			reportsDirectory: 'tests/coverage',
       include: [ 'src/**/*.ts' ],
-      exclude: [ 'src/dts/@types', 'src/@types', 'src/tsbuild.ts' ]
+      exclude: [ 'src/**/types.ts', 'src/**/utility-types.ts', 'src/globals.d.ts', 'src/cli.ts' ]
     }
   }
 });

@@ -27,12 +27,14 @@
     "access": "public"
   },
   "type": "module",
-  "types": "./dist/type-script-project.d.ts",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/type-script-project.d.ts",
-      "import": "./dist/type-script-project.js"
-    }
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./schema.json": "./schema.json",
+    "./package.json": "./package.json"
   },
   "files": [
     "./dist",
@@ -42,20 +44,22 @@
     "LICENSE"
   ],
   "bin": {
-    "tsbuild": "./dist/tsbuild.js"
+    "tsbuild": "./dist/cli.js"
   },
   "scripts": {
-    "build": "tsnode ./src/tsbuild.ts",
-    "build:watch": "tsnode ./src/tsbuild.ts --watch",
-    "type-check": "tsnode ./src/tsbuild.ts --noEmit",
+    "build": "tsnode ./src/cli.ts",
+    "build:watch": "tsnode ./src/cli.ts --watch",
+    "type-check": "tsnode ./src/cli.ts --noEmit",
     "lint": "eslint --flag unstable_native_nodejs_ts_config ./src",
     "test": "vitest run",
+    "test:type-check": "tsc -p tests/tsconfig.json --noEmit",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
-    "test:compat": "tsnode tests/scripts/test-ts-compat.ts --versions 3",
-    "bench": "tsnode ./tests/scripts/benchmark.ts",
-    "bench:dts": "tsnode ./tests/scripts/benchmark-declarations.ts",
-    "perf:profile": "tsnode ./tests/scripts/profile.ts"
+    "test:compat": "tsnode scripts/test-ts-compat.ts --versions 3",
+    "bench": "tsnode ./scripts/benchmark.ts",
+    "bench:dts": "tsnode ./scripts/benchmark-declarations.ts",
+    "bench:types": "tsnode ./scripts/benchmark-type-guard.ts",
+    "perf:profile": "tsnode ./scripts/profile.ts"
   },
   "dependencies": {
     "@d1g1tal/tsnode": "^1.5.1",

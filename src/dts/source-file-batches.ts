@@ -1,6 +1,6 @@
 import type { SourceFile } from 'typescript/ast';
 import type { API, RetainedSourceFile } from 'typescript/sync';
-import type { SourceText } from './@types';
+import type { SourceText } from './types';
 
 /** Maximum number of source files created, or released, per batched TypeScript API round trip. */
 export const sourceFileBatchSize = 32;
@@ -12,6 +12,7 @@ type Settled<T> = { readonly ok: true, readonly value: T } | { readonly ok: fals
  * Wraps a request generator so its failure becomes a result instead of failing the whole batch.
  * A failing generator otherwise cancels its siblings, discarding source file leases that were already created.
  * @param request - The request generator to settle
+ * @yields {Yield} The values yielded by the request generator, in the order they are produced
  */
 function* settle<T, Yield, Next>(request: Generator<Yield, T, Next>): Generator<Yield, Settled<T>, Next> {
 	try { return { ok: true, value: yield* request } } catch (error) { return { ok: false, error } }
@@ -21,7 +22,7 @@ function* settle<T, Yield, Next>(request: Generator<Yield, T, Next>): Generator<
  * Releases every lease in one batched round trip, attempting all of them even when some fail.
  * @param api - The API that created the leases
  * @param leases - The retained source files to release
- * @throws The first release error, after every release was attempted
+ * @throws {Error} The first release error, after every release was attempted
  */
 function release(api: API, leases: readonly RetainedSourceFile[]) {
 	if (leases.length === 0) { return }
@@ -44,8 +45,8 @@ function release(api: API, leases: readonly RetainedSourceFile[]) {
  * @param batchSize - Maximum number of files per round trip
  * @returns The values returned by `consume`, in input order
  * @throws {RangeError} When `batchSize` is not a positive integer.
- * @throws The first creation or `consume` error once the batch's leases are released; a release error is
- *   thrown on its own, or as a `SuppressedError` when it follows a creation or `consume` error.
+ * @throws {Error} The first creation or `consume` error once the batch's leases are released; a release error is
+ * thrown on its own, or as a `SuppressedError` when it follows a creation or `consume` error.
  */
 export function parseSourceFiles<T>(api: API, files: readonly SourceText[], consume: (sourceFile: SourceFile) => T, batchSize: number = sourceFileBatchSize): T[] {
 	if (!Number.isInteger(batchSize) || batchSize < 1) { throw new RangeError(`Source file batch size must be a positive integer; received ${batchSize}.`) }
@@ -55,11 +56,9 @@ export function parseSourceFiles<T>(api: API, files: readonly SourceText[], cons
 	/**
 	 * Maps a source text tuple to a settled creation result.
 	 * @param sourceText The source text tuple containing the file name and text
-	 * @param sourceText[0] The file name
-	 * @param sourceText[1] The file text
 	 * @returns The settled result of creating the source file
 	 */
-	const sourceFileMapper = ([ fileName, text ]: SourceText) => settle(api.createSourceFile.gen(fileName, text))
+	const sourceFileMapper = ([ fileName, text ]: SourceText) => settle(api.createSourceFile.gen(fileName, text));
 
 	for (let start = 0, length = files.length; start < length; start += batchSize) {
 		const batch = files.slice(start, start + batchSize);

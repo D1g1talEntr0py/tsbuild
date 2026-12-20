@@ -1,6 +1,6 @@
-import { createIifePluginHandle } from 'src/plugins/iife';
+import { createIifePluginHandle } from '../../../src/plugins/iife';
 import type { Plugin } from 'esbuild';
-import type { IifeOptions } from 'src/@types';
+import type { IifeOptions } from '../../../src/plugins/types';
 
 /**
  * Test fixture: wraps the internal IIFE plugin as a default-export factory function.

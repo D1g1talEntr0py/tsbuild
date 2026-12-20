@@ -1,0 +1,392 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`build report styles > a build report without phases > renders the artifacts style 1`] = `
+"␛[32m✓ Build succeeded␛[39m ␛[2m·␛[22m ␛[94m229ms␛[39m
+
+␛[1mOUTPUTS␛[22m
+
+␛[1mTIMING␛[22m
+  "
+`;
+
+exports[`build report styles > a build report without phases > renders the dashboard style 1`] = `"␛[32m✓ Build succeeded␛[39m ␛[2m·␛[22m Completed in ␛[94m229ms␛[39m"`;
+
+exports[`build report styles > a build report without phases > renders the detailed style 1`] = `
+"␛[32m✓ Build succeeded␛[39m in ␛[94m229ms␛[39m
+
+  ␛[1mBUILD␛[22m
+
+  ␛[1mOUTPUTS␛[22m"
+`;
+
+exports[`build report styles > a build report without phases > renders the pipeline style 1`] = `"␛[32m✓ Build succeeded␛[39m ␛[2m·␛[22m ␛[94m229ms␛[39m"`;
+
+exports[`build report styles > a build report without phases > renders the summary style 1`] = `
+"␛[32m✓ Build succeeded␛[39m in ␛[94m229ms␛[39m ␛[2m·␛[22m 0 steps ␛[2m·␛[22m 0 outputs ␛[2m·␛[22m 0 B
+
+  
+"
+`;
+
+exports[`build report styles > a failed build without outputs or overhead > renders the artifacts style 1`] = `
+"␛[31m✗ Build failed␛[39m ␛[2m·␛[22m ␛[94m229ms␛[39m
+
+␛[1mOUTPUTS␛[22m
+
+␛[1mTIMING␛[22m
+  Initialization ␛[36m5ms␛[39m␛[2m  ·  ␛[22mCompile ␛[36m189ms␛[39m"
+`;
+
+exports[`build report styles > a failed build without outputs or overhead > renders the dashboard style 1`] = `
+"␛[31m✗ Build failed␛[39m ␛[2m·␛[22m Completed in ␛[94m229ms␛[39m
+  ␛[32m✓␛[39m ␛[1mInitialization␛[22m ␛[36m5ms␛[39m
+  ␛[32m✓␛[39m ␛[1mCompile␛[22m ␛[36m189ms␛[39m"
+`;
+
+exports[`build report styles > a failed build without outputs or overhead > renders the detailed style 1`] = `
+"␛[31m✗ Build failed␛[39m in ␛[94m229ms␛[39m
+
+  ␛[1mBUILD␛[22m
+  ␛[32m✓␛[39m ␛[1mInitialization␛[22m ␛[36m5ms␛[39m
+  ␛[32m✓␛[39m ␛[1mCompile␛[22m ␛[36m189ms␛[39m
+
+  ␛[1mOUTPUTS␛[22m"
+`;
+
+exports[`build report styles > a failed build without outputs or overhead > renders the pipeline style 1`] = `
+"  ␛[34m①␛[39m ␛[1mInitialization␛[22m ␛[2m────␛[22m ␛[36m5ms␛[39m
+  ␛[34m②␛[39m ␛[1mCompile␛[22m ␛[2m────␛[22m ␛[36m189ms␛[39m
+␛[31m✗ Build failed␛[39m ␛[2m·␛[22m ␛[94m229ms␛[39m"
+`;
+
+exports[`build report styles > a failed build without outputs or overhead > renders the summary style 1`] = `
+"␛[31m✗ Build failed␛[39m in ␛[94m229ms␛[39m ␛[2m·␛[22m 2 steps ␛[2m·␛[22m 0 outputs ␛[2m·␛[22m 0 B
+
+  Initialization ␛[36m5ms␛[39m ␛[2m→␛[22m Compile ␛[36m189ms␛[39m
+"
+`;
+
+exports[`build report styles > a successful build with declarations, JavaScript and overhead > renders the artifacts style 1`] = `
+"␛[32m✓ Build succeeded␛[39m ␛[2m·␛[22m ␛[94m229ms␛[39m
+
+␛[1mOUTPUTS␛[22m
+  ␛[34mDeclarations␛[39m
+␛[2m    ├─␛[22m ␛[1mdist/index.d.ts␛[22m ␛[36m 6.60␛[39m ␛[2mKB␛[22m
+␛[2m    └─␛[22m ␛[1mdist/types.d.ts␛[22m ␛[36m13.67␛[39m ␛[2mKB␛[22m
+  ␛[34mJavaScript␛[39m
+␛[2m    ├─␛[22m ␛[1mdist/index.js␛[22m ␛[36m193.36␛[39m ␛[2mKB␛[22m
+␛[2m    ├─␛[22m ␛[1mdist/cli.js  ␛[22m ␛[36m  1.72␛[39m ␛[2mKB␛[22m
+␛[2m    └─␛[22m ␛[1mdist/chunk.js␛[22m ␛[36m     0␛[39m ␛[2mB ␛[22m
+
+␛[1mTIMING␛[22m
+  Initialization ␛[36m5ms␛[39m␛[2m  ·  ␛[22mCompile ␛[36m189ms␛[39m␛[2m  ·  ␛[22mBundle ␛[36m29ms␛[39m
+
+  Overhead ␛[33m6ms␛[39m"
+`;
+
+exports[`build report styles > a successful build with declarations, JavaScript and overhead > renders the dashboard style 1`] = `
+"␛[32m✓ Build succeeded␛[39m ␛[2m·␛[22m Completed in ␛[94m229ms␛[39m
+  ␛[32m✓␛[39m ␛[1mInitialization␛[22m ␛[36m5ms␛[39m
+  ␛[32m✓␛[39m ␛[1mCompile␛[22m ␛[36m189ms␛[39m
+  ␛[32m✓␛[39m ␛[1mBundle␛[22m ␛[36m29ms␛[39m
+    ␛[2m├─␛[22m ␛[1mProcess Declarations␛[22m ␛[2m(14ms)␛[22m
+␛[2m    │  ├─␛[22m ␛[1mdist/index.d.ts␛[22m ␛[36m 6.60␛[39m ␛[2mKB␛[22m
+␛[2m    │  └─␛[22m ␛[1mdist/types.d.ts␛[22m ␛[36m13.67␛[39m ␛[2mKB␛[22m
+    ␛[2m└─␛[22m ␛[1mTranspile␛[22m ␛[2m(29ms)␛[22m
+␛[2m       ├─␛[22m ␛[1mdist/index.js␛[22m ␛[36m193.36␛[39m ␛[2mKB␛[22m
+␛[2m       ├─␛[22m ␛[1mdist/cli.js  ␛[22m ␛[36m  1.72␛[39m ␛[2mKB␛[22m
+␛[2m       └─␛[22m ␛[1mdist/chunk.js␛[22m ␛[36m     0␛[39m ␛[2mB ␛[22m
+
+  Overhead ␛[33m6ms␛[39m"
+`;
+
+exports[`build report styles > a successful build with declarations, JavaScript and overhead > renders the detailed style 1`] = `
+"␛[32m✓ Build succeeded␛[39m in ␛[94m229ms␛[39m
+
+  ␛[1mBUILD␛[22m
+  ␛[32m✓␛[39m ␛[1mInitialization␛[22m ␛[36m5ms␛[39m
+  ␛[32m✓␛[39m ␛[1mCompile␛[22m ␛[36m189ms␛[39m
+  ␛[32m✓␛[39m ␛[1mBundle␛[22m ␛[36m29ms␛[39m
+    ␛[2m├─␛[22m ␛[1mProcess Declarations␛[22m ␛[2m(14ms)␛[22m
+    ␛[2m└─␛[22m ␛[1mTranspile␛[22m ␛[2m(29ms)␛[22m
+
+  ␛[1mOUTPUTS␛[22m
+  ␛[2m├─␛[22m ␛[34mDeclarations␛[39m
+␛[2m  │  ├─␛[22m ␛[1mdist/index.d.ts␛[22m ␛[36m 6.60␛[39m ␛[2mKB␛[22m
+␛[2m  │  └─␛[22m ␛[1mdist/types.d.ts␛[22m ␛[36m13.67␛[39m ␛[2mKB␛[22m
+  ␛[2m└─␛[22m ␛[34mJavaScript␛[39m
+␛[2m     ├─␛[22m ␛[1mdist/index.js␛[22m ␛[36m193.36␛[39m ␛[2mKB␛[22m
+␛[2m     ├─␛[22m ␛[1mdist/cli.js  ␛[22m ␛[36m  1.72␛[39m ␛[2mKB␛[22m
+␛[2m     └─␛[22m ␛[1mdist/chunk.js␛[22m ␛[36m     0␛[39m ␛[2mB ␛[22m
+
+  Overhead ␛[33m6ms␛[39m"
+`;
+
+exports[`build report styles > a successful build with declarations, JavaScript and overhead > renders the pipeline style 1`] = `
+"  ␛[34m①␛[39m ␛[1mInitialization␛[22m ␛[2m────␛[22m ␛[36m5ms␛[39m
+  ␛[34m②␛[39m ␛[1mCompile␛[22m ␛[2m────␛[22m ␛[36m189ms␛[39m
+  ␛[34m③␛[39m ␛[1mBundle␛[22m ␛[2m────␛[22m ␛[36m29ms␛[39m
+      ␛[2m├─␛[22m ␛[1mProcess Declarations␛[22m ␛[2m(14ms)␛[22m
+␛[2m      │  ├─␛[22m ␛[1mdist/index.d.ts␛[22m ␛[36m 6.60␛[39m ␛[2mKB␛[22m
+␛[2m      │  └─␛[22m ␛[1mdist/types.d.ts␛[22m ␛[36m13.67␛[39m ␛[2mKB␛[22m
+      ␛[2m└─␛[22m ␛[1mTranspile␛[22m ␛[2m(29ms)␛[22m
+␛[2m         ├─␛[22m ␛[1mdist/index.js␛[22m ␛[36m193.36␛[39m ␛[2mKB␛[22m
+␛[2m         ├─␛[22m ␛[1mdist/cli.js  ␛[22m ␛[36m  1.72␛[39m ␛[2mKB␛[22m
+␛[2m         └─␛[22m ␛[1mdist/chunk.js␛[22m ␛[36m     0␛[39m ␛[2mB ␛[22m
+␛[32m✓ Build succeeded␛[39m ␛[2m·␛[22m ␛[94m229ms␛[39m
+
+  Overhead ␛[33m6ms␛[39m"
+`;
+
+exports[`build report styles > a successful build with declarations, JavaScript and overhead > renders the summary style 1`] = `
+"␛[32m✓ Build succeeded␛[39m in ␛[94m229ms␛[39m ␛[2m·␛[22m 3 steps ␛[2m·␛[22m 5 outputs ␛[2m·␛[22m 215.35 KB ␛[2m·␛[22m Overhead ␛[33m6ms␛[39m
+
+  Initialization ␛[36m5ms␛[39m ␛[2m→␛[22m Compile ␛[36m189ms␛[39m ␛[2m→␛[22m Bundle ␛[36m29ms␛[39m
+
+␛[1mOutputs␛[22m
+␛[2m  ├─␛[22m ␛[1mdist/index.d.ts␛[22m ␛[36m  6.60␛[39m ␛[2mKB␛[22m
+␛[2m  ├─␛[22m ␛[1mdist/types.d.ts␛[22m ␛[36m 13.67␛[39m ␛[2mKB␛[22m
+␛[2m  ├─␛[22m ␛[1mdist/index.js  ␛[22m ␛[36m193.36␛[39m ␛[2mKB␛[22m
+␛[2m  ├─␛[22m ␛[1mdist/cli.js    ␛[22m ␛[36m  1.72␛[39m ␛[2mKB␛[22m
+␛[2m  └─␛[22m ␛[1mdist/chunk.js  ␛[22m ␛[36m     0␛[39m ␛[2mB ␛[22m
+"
+`;
+
+exports[`build report styles > a successful build with more outputs than the summary lists > renders the artifacts style 1`] = `
+"␛[32m✓ Build succeeded␛[39m ␛[2m·␛[22m ␛[94m229ms␛[39m
+
+␛[1mOUTPUTS␛[22m
+  ␛[34mDeclarations␛[39m
+␛[2m    ├─␛[22m ␛[1mdist/index.d.ts␛[22m ␛[36m 6.60␛[39m ␛[2mKB␛[22m
+␛[2m    └─␛[22m ␛[1mdist/types.d.ts␛[22m ␛[36m13.67␛[39m ␛[2mKB␛[22m
+  ␛[34mJavaScript␛[39m
+␛[2m    ├─␛[22m ␛[1mdist/output-1.js ␛[22m ␛[36m 1.00␛[39m ␛[2mKB␛[22m
+␛[2m    ├─␛[22m ␛[1mdist/output-2.js ␛[22m ␛[36m 2.00␛[39m ␛[2mKB␛[22m
+␛[2m    ├─␛[22m ␛[1mdist/output-3.js ␛[22m ␛[36m 3.00␛[39m ␛[2mKB␛[22m
+␛[2m    ├─␛[22m ␛[1mdist/output-4.js ␛[22m ␛[36m 4.00␛[39m ␛[2mKB␛[22m
+␛[2m    ├─␛[22m ␛[1mdist/output-5.js ␛[22m ␛[36m 5.00␛[39m ␛[2mKB␛[22m
+␛[2m    ├─␛[22m ␛[1mdist/output-6.js ␛[22m ␛[36m 6.00␛[39m ␛[2mKB␛[22m
+␛[2m    ├─␛[22m ␛[1mdist/output-7.js ␛[22m ␛[36m 7.00␛[39m ␛[2mKB␛[22m
+␛[2m    ├─␛[22m ␛[1mdist/output-8.js ␛[22m ␛[36m 8.00␛[39m ␛[2mKB␛[22m
+␛[2m    ├─␛[22m ␛[1mdist/output-9.js ␛[22m ␛[36m 9.00␛[39m ␛[2mKB␛[22m
+␛[2m    ├─␛[22m ␛[1mdist/output-10.js␛[22m ␛[36m10.00␛[39m ␛[2mKB␛[22m
+␛[2m    ├─␛[22m ␛[1mdist/output-11.js␛[22m ␛[36m11.00␛[39m ␛[2mKB␛[22m
+␛[2m    ├─␛[22m ␛[1mdist/output-12.js␛[22m ␛[36m12.00␛[39m ␛[2mKB␛[22m
+␛[2m    ├─␛[22m ␛[1mdist/output-13.js␛[22m ␛[36m13.00␛[39m ␛[2mKB␛[22m
+␛[2m    ├─␛[22m ␛[1mdist/output-14.js␛[22m ␛[36m14.00␛[39m ␛[2mKB␛[22m
+␛[2m    ├─␛[22m ␛[1mdist/output-15.js␛[22m ␛[36m15.00␛[39m ␛[2mKB␛[22m
+␛[2m    ├─␛[22m ␛[1mdist/output-16.js␛[22m ␛[36m16.00␛[39m ␛[2mKB␛[22m
+␛[2m    ├─␛[22m ␛[1mdist/output-17.js␛[22m ␛[36m17.00␛[39m ␛[2mKB␛[22m
+␛[2m    ├─␛[22m ␛[1mdist/output-18.js␛[22m ␛[36m18.00␛[39m ␛[2mKB␛[22m
+␛[2m    ├─␛[22m ␛[1mdist/output-19.js␛[22m ␛[36m19.00␛[39m ␛[2mKB␛[22m
+␛[2m    └─␛[22m ␛[1mdist/output-20.js␛[22m ␛[36m20.00␛[39m ␛[2mKB␛[22m
+
+␛[1mTIMING␛[22m
+  Initialization ␛[36m5ms␛[39m␛[2m  ·  ␛[22mCompile ␛[36m189ms␛[39m␛[2m  ·  ␛[22mBundle ␛[36m29ms␛[39m
+
+  Overhead ␛[33m3ms␛[39m"
+`;
+
+exports[`build report styles > a successful build with more outputs than the summary lists > renders the dashboard style 1`] = `
+"␛[32m✓ Build succeeded␛[39m ␛[2m·␛[22m Completed in ␛[94m229ms␛[39m
+  ␛[32m✓␛[39m ␛[1mInitialization␛[22m ␛[36m5ms␛[39m
+  ␛[32m✓␛[39m ␛[1mCompile␛[22m ␛[36m189ms␛[39m
+  ␛[32m✓␛[39m ␛[1mBundle␛[22m ␛[36m29ms␛[39m
+    ␛[2m├─␛[22m ␛[1mProcess Declarations␛[22m ␛[2m(14ms)␛[22m
+␛[2m    │  ├─␛[22m ␛[1mdist/index.d.ts␛[22m ␛[36m 6.60␛[39m ␛[2mKB␛[22m
+␛[2m    │  └─␛[22m ␛[1mdist/types.d.ts␛[22m ␛[36m13.67␛[39m ␛[2mKB␛[22m
+    ␛[2m└─␛[22m ␛[1mTranspile␛[22m ␛[2m(29ms)␛[22m
+␛[2m       ├─␛[22m ␛[1mdist/output-1.js ␛[22m ␛[36m 1.00␛[39m ␛[2mKB␛[22m
+␛[2m       ├─␛[22m ␛[1mdist/output-2.js ␛[22m ␛[36m 2.00␛[39m ␛[2mKB␛[22m
+␛[2m       ├─␛[22m ␛[1mdist/output-3.js ␛[22m ␛[36m 3.00␛[39m ␛[2mKB␛[22m
+␛[2m       ├─␛[22m ␛[1mdist/output-4.js ␛[22m ␛[36m 4.00␛[39m ␛[2mKB␛[22m
+␛[2m       ├─␛[22m ␛[1mdist/output-5.js ␛[22m ␛[36m 5.00␛[39m ␛[2mKB␛[22m
+␛[2m       ├─␛[22m ␛[1mdist/output-6.js ␛[22m ␛[36m 6.00␛[39m ␛[2mKB␛[22m
+␛[2m       ├─␛[22m ␛[1mdist/output-7.js ␛[22m ␛[36m 7.00␛[39m ␛[2mKB␛[22m
+␛[2m       ├─␛[22m ␛[1mdist/output-8.js ␛[22m ␛[36m 8.00␛[39m ␛[2mKB␛[22m
+␛[2m       ├─␛[22m ␛[1mdist/output-9.js ␛[22m ␛[36m 9.00␛[39m ␛[2mKB␛[22m
+␛[2m       ├─␛[22m ␛[1mdist/output-10.js␛[22m ␛[36m10.00␛[39m ␛[2mKB␛[22m
+␛[2m       ├─␛[22m ␛[1mdist/output-11.js␛[22m ␛[36m11.00␛[39m ␛[2mKB␛[22m
+␛[2m       ├─␛[22m ␛[1mdist/output-12.js␛[22m ␛[36m12.00␛[39m ␛[2mKB␛[22m
+␛[2m       ├─␛[22m ␛[1mdist/output-13.js␛[22m ␛[36m13.00␛[39m ␛[2mKB␛[22m
+␛[2m       ├─␛[22m ␛[1mdist/output-14.js␛[22m ␛[36m14.00␛[39m ␛[2mKB␛[22m
+␛[2m       ├─␛[22m ␛[1mdist/output-15.js␛[22m ␛[36m15.00␛[39m ␛[2mKB␛[22m
+␛[2m       ├─␛[22m ␛[1mdist/output-16.js␛[22m ␛[36m16.00␛[39m ␛[2mKB␛[22m
+␛[2m       ├─␛[22m ␛[1mdist/output-17.js␛[22m ␛[36m17.00␛[39m ␛[2mKB␛[22m
+␛[2m       ├─␛[22m ␛[1mdist/output-18.js␛[22m ␛[36m18.00␛[39m ␛[2mKB␛[22m
+␛[2m       ├─␛[22m ␛[1mdist/output-19.js␛[22m ␛[36m19.00␛[39m ␛[2mKB␛[22m
+␛[2m       └─␛[22m ␛[1mdist/output-20.js␛[22m ␛[36m20.00␛[39m ␛[2mKB␛[22m
+
+  Overhead ␛[33m3ms␛[39m"
+`;
+
+exports[`build report styles > a successful build with more outputs than the summary lists > renders the detailed style 1`] = `
+"␛[32m✓ Build succeeded␛[39m in ␛[94m229ms␛[39m
+
+  ␛[1mBUILD␛[22m
+  ␛[32m✓␛[39m ␛[1mInitialization␛[22m ␛[36m5ms␛[39m
+  ␛[32m✓␛[39m ␛[1mCompile␛[22m ␛[36m189ms␛[39m
+  ␛[32m✓␛[39m ␛[1mBundle␛[22m ␛[36m29ms␛[39m
+    ␛[2m├─␛[22m ␛[1mProcess Declarations␛[22m ␛[2m(14ms)␛[22m
+    ␛[2m└─␛[22m ␛[1mTranspile␛[22m ␛[2m(29ms)␛[22m
+
+  ␛[1mOUTPUTS␛[22m
+  ␛[2m├─␛[22m ␛[34mDeclarations␛[39m
+␛[2m  │  ├─␛[22m ␛[1mdist/index.d.ts␛[22m ␛[36m 6.60␛[39m ␛[2mKB␛[22m
+␛[2m  │  └─␛[22m ␛[1mdist/types.d.ts␛[22m ␛[36m13.67␛[39m ␛[2mKB␛[22m
+  ␛[2m└─␛[22m ␛[34mJavaScript␛[39m
+␛[2m     ├─␛[22m ␛[1mdist/output-1.js ␛[22m ␛[36m 1.00␛[39m ␛[2mKB␛[22m
+␛[2m     ├─␛[22m ␛[1mdist/output-2.js ␛[22m ␛[36m 2.00␛[39m ␛[2mKB␛[22m
+␛[2m     ├─␛[22m ␛[1mdist/output-3.js ␛[22m ␛[36m 3.00␛[39m ␛[2mKB␛[22m
+␛[2m     ├─␛[22m ␛[1mdist/output-4.js ␛[22m ␛[36m 4.00␛[39m ␛[2mKB␛[22m
+␛[2m     ├─␛[22m ␛[1mdist/output-5.js ␛[22m ␛[36m 5.00␛[39m ␛[2mKB␛[22m
+␛[2m     ├─␛[22m ␛[1mdist/output-6.js ␛[22m ␛[36m 6.00␛[39m ␛[2mKB␛[22m
+␛[2m     ├─␛[22m ␛[1mdist/output-7.js ␛[22m ␛[36m 7.00␛[39m ␛[2mKB␛[22m
+␛[2m     ├─␛[22m ␛[1mdist/output-8.js ␛[22m ␛[36m 8.00␛[39m ␛[2mKB␛[22m
+␛[2m     ├─␛[22m ␛[1mdist/output-9.js ␛[22m ␛[36m 9.00␛[39m ␛[2mKB␛[22m
+␛[2m     ├─␛[22m ␛[1mdist/output-10.js␛[22m ␛[36m10.00␛[39m ␛[2mKB␛[22m
+␛[2m     ├─␛[22m ␛[1mdist/output-11.js␛[22m ␛[36m11.00␛[39m ␛[2mKB␛[22m
+␛[2m     ├─␛[22m ␛[1mdist/output-12.js␛[22m ␛[36m12.00␛[39m ␛[2mKB␛[22m
+␛[2m     ├─␛[22m ␛[1mdist/output-13.js␛[22m ␛[36m13.00␛[39m ␛[2mKB␛[22m
+␛[2m     ├─␛[22m ␛[1mdist/output-14.js␛[22m ␛[36m14.00␛[39m ␛[2mKB␛[22m
+␛[2m     ├─␛[22m ␛[1mdist/output-15.js␛[22m ␛[36m15.00␛[39m ␛[2mKB␛[22m
+␛[2m     ├─␛[22m ␛[1mdist/output-16.js␛[22m ␛[36m16.00␛[39m ␛[2mKB␛[22m
+␛[2m     ├─␛[22m ␛[1mdist/output-17.js␛[22m ␛[36m17.00␛[39m ␛[2mKB␛[22m
+␛[2m     ├─␛[22m ␛[1mdist/output-18.js␛[22m ␛[36m18.00␛[39m ␛[2mKB␛[22m
+␛[2m     ├─␛[22m ␛[1mdist/output-19.js␛[22m ␛[36m19.00␛[39m ␛[2mKB␛[22m
+␛[2m     └─␛[22m ␛[1mdist/output-20.js␛[22m ␛[36m20.00␛[39m ␛[2mKB␛[22m
+
+  Overhead ␛[33m3ms␛[39m"
+`;
+
+exports[`build report styles > a successful build with more outputs than the summary lists > renders the pipeline style 1`] = `
+"  ␛[34m①␛[39m ␛[1mInitialization␛[22m ␛[2m────␛[22m ␛[36m5ms␛[39m
+  ␛[34m②␛[39m ␛[1mCompile␛[22m ␛[2m────␛[22m ␛[36m189ms␛[39m
+  ␛[34m③␛[39m ␛[1mBundle␛[22m ␛[2m────␛[22m ␛[36m29ms␛[39m
+      ␛[2m├─␛[22m ␛[1mProcess Declarations␛[22m ␛[2m(14ms)␛[22m
+␛[2m      │  ├─␛[22m ␛[1mdist/index.d.ts␛[22m ␛[36m 6.60␛[39m ␛[2mKB␛[22m
+␛[2m      │  └─␛[22m ␛[1mdist/types.d.ts␛[22m ␛[36m13.67␛[39m ␛[2mKB␛[22m
+      ␛[2m└─␛[22m ␛[1mTranspile␛[22m ␛[2m(29ms)␛[22m
+␛[2m         ├─␛[22m ␛[1mdist/output-1.js ␛[22m ␛[36m 1.00␛[39m ␛[2mKB␛[22m
+␛[2m         ├─␛[22m ␛[1mdist/output-2.js ␛[22m ␛[36m 2.00␛[39m ␛[2mKB␛[22m
+␛[2m         ├─␛[22m ␛[1mdist/output-3.js ␛[22m ␛[36m 3.00␛[39m ␛[2mKB␛[22m
+␛[2m         ├─␛[22m ␛[1mdist/output-4.js ␛[22m ␛[36m 4.00␛[39m ␛[2mKB␛[22m
+␛[2m         ├─␛[22m ␛[1mdist/output-5.js ␛[22m ␛[36m 5.00␛[39m ␛[2mKB␛[22m
+␛[2m         ├─␛[22m ␛[1mdist/output-6.js ␛[22m ␛[36m 6.00␛[39m ␛[2mKB␛[22m
+␛[2m         ├─␛[22m ␛[1mdist/output-7.js ␛[22m ␛[36m 7.00␛[39m ␛[2mKB␛[22m
+␛[2m         ├─␛[22m ␛[1mdist/output-8.js ␛[22m ␛[36m 8.00␛[39m ␛[2mKB␛[22m
+␛[2m         ├─␛[22m ␛[1mdist/output-9.js ␛[22m ␛[36m 9.00␛[39m ␛[2mKB␛[22m
+␛[2m         ├─␛[22m ␛[1mdist/output-10.js␛[22m ␛[36m10.00␛[39m ␛[2mKB␛[22m
+␛[2m         ├─␛[22m ␛[1mdist/output-11.js␛[22m ␛[36m11.00␛[39m ␛[2mKB␛[22m
+␛[2m         ├─␛[22m ␛[1mdist/output-12.js␛[22m ␛[36m12.00␛[39m ␛[2mKB␛[22m
+␛[2m         ├─␛[22m ␛[1mdist/output-13.js␛[22m ␛[36m13.00␛[39m ␛[2mKB␛[22m
+␛[2m         ├─␛[22m ␛[1mdist/output-14.js␛[22m ␛[36m14.00␛[39m ␛[2mKB␛[22m
+␛[2m         ├─␛[22m ␛[1mdist/output-15.js␛[22m ␛[36m15.00␛[39m ␛[2mKB␛[22m
+␛[2m         ├─␛[22m ␛[1mdist/output-16.js␛[22m ␛[36m16.00␛[39m ␛[2mKB␛[22m
+␛[2m         ├─␛[22m ␛[1mdist/output-17.js␛[22m ␛[36m17.00␛[39m ␛[2mKB␛[22m
+␛[2m         ├─␛[22m ␛[1mdist/output-18.js␛[22m ␛[36m18.00␛[39m ␛[2mKB␛[22m
+␛[2m         ├─␛[22m ␛[1mdist/output-19.js␛[22m ␛[36m19.00␛[39m ␛[2mKB␛[22m
+␛[2m         └─␛[22m ␛[1mdist/output-20.js␛[22m ␛[36m20.00␛[39m ␛[2mKB␛[22m
+␛[32m✓ Build succeeded␛[39m ␛[2m·␛[22m ␛[94m229ms␛[39m
+
+  Overhead ␛[33m3ms␛[39m"
+`;
+
+exports[`build report styles > a successful build with more outputs than the summary lists > renders the summary style 1`] = `
+"␛[32m✓ Build succeeded␛[39m in ␛[94m229ms␛[39m ␛[2m·␛[22m 3 steps ␛[2m·␛[22m 22 outputs ␛[2m·␛[22m 230.27 KB ␛[2m·␛[22m Overhead ␛[33m3ms␛[39m
+
+  Initialization ␛[36m5ms␛[39m ␛[2m→␛[22m Compile ␛[36m189ms␛[39m ␛[2m→␛[22m Bundle ␛[36m29ms␛[39m
+
+␛[1mOutputs␛[22m
+␛[2m  ├─␛[22m ␛[1mdist/index.d.ts  ␛[22m ␛[36m 6.60␛[39m ␛[2mKB␛[22m
+␛[2m  ├─␛[22m ␛[1mdist/types.d.ts  ␛[22m ␛[36m13.67␛[39m ␛[2mKB␛[22m
+␛[2m  ├─␛[22m ␛[1mdist/output-1.js ␛[22m ␛[36m 1.00␛[39m ␛[2mKB␛[22m
+␛[2m  ├─␛[22m ␛[1mdist/output-2.js ␛[22m ␛[36m 2.00␛[39m ␛[2mKB␛[22m
+␛[2m  ├─␛[22m ␛[1mdist/output-3.js ␛[22m ␛[36m 3.00␛[39m ␛[2mKB␛[22m
+␛[2m  ├─␛[22m ␛[1mdist/output-4.js ␛[22m ␛[36m 4.00␛[39m ␛[2mKB␛[22m
+␛[2m  ├─␛[22m ␛[1mdist/output-5.js ␛[22m ␛[36m 5.00␛[39m ␛[2mKB␛[22m
+␛[2m  ├─␛[22m ␛[1mdist/output-6.js ␛[22m ␛[36m 6.00␛[39m ␛[2mKB␛[22m
+␛[2m  ├─␛[22m ␛[1mdist/output-7.js ␛[22m ␛[36m 7.00␛[39m ␛[2mKB␛[22m
+␛[2m  ├─␛[22m ␛[1mdist/output-8.js ␛[22m ␛[36m 8.00␛[39m ␛[2mKB␛[22m
+␛[2m  ├─␛[22m ␛[1mdist/output-9.js ␛[22m ␛[36m 9.00␛[39m ␛[2mKB␛[22m
+␛[2m  ├─␛[22m ␛[1mdist/output-10.js␛[22m ␛[36m10.00␛[39m ␛[2mKB␛[22m
+␛[2m  ├─␛[22m ␛[1mdist/output-11.js␛[22m ␛[36m11.00␛[39m ␛[2mKB␛[22m
+␛[2m  ├─␛[22m ␛[1mdist/output-12.js␛[22m ␛[36m12.00␛[39m ␛[2mKB␛[22m
+␛[2m  ├─␛[22m ␛[1mdist/output-13.js␛[22m ␛[36m13.00␛[39m ␛[2mKB␛[22m
+  ␛[2m… and 7 more; use "--outputStyle detailed" to list all outputs␛[22m
+"
+`;
+
+exports[`build report styles > a successful build without declarations > renders the artifacts style 1`] = `
+"␛[32m✓ Build succeeded␛[39m ␛[2m·␛[22m ␛[94m229ms␛[39m
+
+␛[1mOUTPUTS␛[22m
+  ␛[34mJavaScript␛[39m
+␛[2m    ├─␛[22m ␛[1mdist/index.js␛[22m ␛[36m193.36␛[39m ␛[2mKB␛[22m
+␛[2m    ├─␛[22m ␛[1mdist/cli.js  ␛[22m ␛[36m  1.72␛[39m ␛[2mKB␛[22m
+␛[2m    └─␛[22m ␛[1mdist/chunk.js␛[22m ␛[36m     0␛[39m ␛[2mB ␛[22m
+
+␛[1mTIMING␛[22m
+  Initialization ␛[36m5ms␛[39m␛[2m  ·  ␛[22mCompile ␛[36m189ms␛[39m␛[2m  ·  ␛[22mBundle ␛[36m29ms␛[39m
+
+  Overhead ␛[33m2ms␛[39m"
+`;
+
+exports[`build report styles > a successful build without declarations > renders the dashboard style 1`] = `
+"␛[32m✓ Build succeeded␛[39m ␛[2m·␛[22m Completed in ␛[94m229ms␛[39m
+  ␛[32m✓␛[39m ␛[1mInitialization␛[22m ␛[36m5ms␛[39m
+  ␛[32m✓␛[39m ␛[1mCompile␛[22m ␛[36m189ms␛[39m
+  ␛[32m✓␛[39m ␛[1mBundle␛[22m ␛[36m29ms␛[39m
+    ␛[2m├─␛[22m ␛[1mProcess Declarations␛[22m ␛[2m(0ms)␛[22m
+    ␛[2m└─␛[22m ␛[1mTranspile␛[22m ␛[2m(29ms)␛[22m
+␛[2m       ├─␛[22m ␛[1mdist/index.js␛[22m ␛[36m193.36␛[39m ␛[2mKB␛[22m
+␛[2m       ├─␛[22m ␛[1mdist/cli.js  ␛[22m ␛[36m  1.72␛[39m ␛[2mKB␛[22m
+␛[2m       └─␛[22m ␛[1mdist/chunk.js␛[22m ␛[36m     0␛[39m ␛[2mB ␛[22m
+
+  Overhead ␛[33m2ms␛[39m"
+`;
+
+exports[`build report styles > a successful build without declarations > renders the detailed style 1`] = `
+"␛[32m✓ Build succeeded␛[39m in ␛[94m229ms␛[39m
+
+  ␛[1mBUILD␛[22m
+  ␛[32m✓␛[39m ␛[1mInitialization␛[22m ␛[36m5ms␛[39m
+  ␛[32m✓␛[39m ␛[1mCompile␛[22m ␛[36m189ms␛[39m
+  ␛[32m✓␛[39m ␛[1mBundle␛[22m ␛[36m29ms␛[39m
+    ␛[2m├─␛[22m ␛[1mProcess Declarations␛[22m ␛[2m(0ms)␛[22m
+    ␛[2m└─␛[22m ␛[1mTranspile␛[22m ␛[2m(29ms)␛[22m
+
+  ␛[1mOUTPUTS␛[22m
+  ␛[2m└─␛[22m ␛[34mJavaScript␛[39m
+␛[2m     ├─␛[22m ␛[1mdist/index.js␛[22m ␛[36m193.36␛[39m ␛[2mKB␛[22m
+␛[2m     ├─␛[22m ␛[1mdist/cli.js  ␛[22m ␛[36m  1.72␛[39m ␛[2mKB␛[22m
+␛[2m     └─␛[22m ␛[1mdist/chunk.js␛[22m ␛[36m     0␛[39m ␛[2mB ␛[22m
+
+  Overhead ␛[33m2ms␛[39m"
+`;
+
+exports[`build report styles > a successful build without declarations > renders the pipeline style 1`] = `
+"  ␛[34m①␛[39m ␛[1mInitialization␛[22m ␛[2m────␛[22m ␛[36m5ms␛[39m
+  ␛[34m②␛[39m ␛[1mCompile␛[22m ␛[2m────␛[22m ␛[36m189ms␛[39m
+  ␛[34m③␛[39m ␛[1mBundle␛[22m ␛[2m────␛[22m ␛[36m29ms␛[39m
+      ␛[2m├─␛[22m ␛[1mProcess Declarations␛[22m ␛[2m(0ms)␛[22m
+      ␛[2m└─␛[22m ␛[1mTranspile␛[22m ␛[2m(29ms)␛[22m
+␛[2m         ├─␛[22m ␛[1mdist/index.js␛[22m ␛[36m193.36␛[39m ␛[2mKB␛[22m
+␛[2m         ├─␛[22m ␛[1mdist/cli.js  ␛[22m ␛[36m  1.72␛[39m ␛[2mKB␛[22m
+␛[2m         └─␛[22m ␛[1mdist/chunk.js␛[22m ␛[36m     0␛[39m ␛[2mB ␛[22m
+␛[32m✓ Build succeeded␛[39m ␛[2m·␛[22m ␛[94m229ms␛[39m
+
+  Overhead ␛[33m2ms␛[39m"
+`;
+
+exports[`build report styles > a successful build without declarations > renders the summary style 1`] = `
+"␛[32m✓ Build succeeded␛[39m in ␛[94m229ms␛[39m ␛[2m·␛[22m 3 steps ␛[2m·␛[22m 3 outputs ␛[2m·␛[22m 195.08 KB ␛[2m·␛[22m Overhead ␛[33m2ms␛[39m
+
+  Initialization ␛[36m5ms␛[39m ␛[2m→␛[22m Compile ␛[36m189ms␛[39m ␛[2m→␛[22m Bundle ␛[36m29ms␛[39m
+
+␛[1mOutputs␛[22m
+␛[2m  ├─␛[22m ␛[1mdist/index.js␛[22m ␛[36m193.36␛[39m ␛[2mKB␛[22m
+␛[2m  ├─␛[22m ␛[1mdist/cli.js  ␛[22m ␛[36m  1.72␛[39m ␛[2mKB␛[22m
+␛[2m  └─␛[22m ␛[1mdist/chunk.js␛[22m ␛[36m     0␛[39m ␛[2mB ␛[22m
+"
+`;

@@ -1,14 +1,19 @@
-import { Paths } from '../paths';
-import { Logger } from '../logger';
-import { ConfigurationError } from '../errors';
+import { Paths } from '../shared/paths';
+import { Logger } from '../logging/logger';
+import { ConfigurationError } from '../shared/errors';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { discoverLocalDependencies } from './plugin-dependencies';
-import { nodeModulesPathPattern, typeScriptExtensionExpression } from '../constants';
+import { nodeModulesPathPattern } from '../shared/constants';
+import { predicateOfShape, predicateOfTuple } from '../shared/type-guard';
+import { isArray, isFunction, isRecord } from '../shared/type-predicates';
 import type { Plugin } from 'esbuild';
 import type { API, CompilerOptions } from 'typescript/sync';
 import type { NamespacedUnregister, OnImport } from '@d1g1tal/tsnode/api';
-import type { PluginDescriptor, PluginIdentifier, PluginFactory, AbsolutePath, PackageSpecifier, PluginSpecifier } from '../@types';
-import { guard, TypeDefinition } from '../type-definition';
+import type { PluginIdentifier, PluginFactory, PackageSpecifier, PluginSpecifier, PluginScopeOptions } from './types';
+import type { TypePredicate } from '../shared/type-guard';
+import type { AbsolutePath } from '../shared/types';
+
+const typeScriptExtensionExpression: RegExp = /(\.tsx?)$/;
 
 type PluginScope = {
 	handle: NamespacedUnregister | undefined;
@@ -22,21 +27,10 @@ type PluginSetup = Plugin['setup'];
 
 /** A normalized plugin reference, including its resolved import target and optional local TypeScript path. */
 type PluginReference = {
-	descriptor: PluginDescriptor;
+	specifier: PluginSpecifier;
+	options: Record<string, unknown> | undefined;
 	resolved: PackageSpecifier | AbsolutePath;
 	localTypeScriptPath: AbsolutePath | undefined;
-};
-
-/** Per-project options controlling the isolated tsnode scope used to load local TypeScript plugins. */
-type PluginScopeOptions = {
-	/** Unique namespace identifying this project's plugin module graph to tsnode's scoped loader hooks */
-	namespace: string;
-	/** Absolute path to the project's tsconfig.json, used by tsnode to resolve path aliases/compiler options for local TS plugins */
-	tsconfigPath: AbsolutePath;
-	/** Resolved options used by the dependency-tracking fallback */
-	compilerOptions: CompilerOptions;
-	/** TypeScript API session used by the dependency-tracking fallback */
-	api: API;
 };
 
 /** Result of resolving a project's configured plugins into esbuild Plugin objects. */
@@ -55,39 +49,48 @@ interface PluginConfiguration extends Disposable {
  * @param value The value to check
  * @returns True if the value is a Plugin object
  */
-const isPlugin: (value: unknown) => value is Plugin = TypeDefinition.typeGuardOfShape({ name: String, setup: guard((value: unknown): value is PluginSetup => typeof value === 'function') }, TypeDefinition.Mode.structural);
+const isPlugin: TypePredicate<Plugin> = predicateOfShape({ name: String, setup: isFunction<PluginSetup> });
 
 /**
  * Checks whether a value is a function that can be called as a plugin factory.
  * @param value The value to check
  * @returns True if the value is a function
  */
-function isFactory(value: unknown): value is PluginFactory {
-	return typeof value === 'function';
-}
+const isFactory: TypePredicate<PluginFactory> = isFunction<PluginFactory>;
 
 /**
- * Normalizes a plugin reference and caches its import target and TypeScript path, if any.
- * @param reference The raw plugin reference from configuration
+ * Checks whether a value is a `[module specifier, options object]` plugin reference tuple.
+ * @param value The value to check
+ * @returns True if the value is a plugin reference tuple
+ */
+const isPluginTuple: TypePredicate<[string, Record<string, unknown>]> = predicateOfTuple([String, isRecord]);
+
+/**
+ * Validates and normalizes a plugin reference, resolving its import target and TypeScript path, if any.
+ * @param reference The raw plugin reference from configuration or the programmatic API
  * @param projectDir The project root directory for resolving local paths
  * @returns The normalized plugin reference
  */
 function resolvePluginReference(reference: PluginIdentifier, projectDir: AbsolutePath): PluginReference {
-	let specifier: PluginSpecifier;
-	let resolved: PackageSpecifier | AbsolutePath;
-	let localTypeScriptPath: AbsolutePath | undefined;
-	const rawSpecifier = typeof reference === 'string' ? reference : reference[0];
+	let rawSpecifier: string;
+	let options: Record<string, unknown> | undefined;
 
-	if (Paths.isLocalSpecifier(rawSpecifier)) {
-		specifier = rawSpecifier;
-		resolved = Paths.absolute(projectDir, specifier);
-		localTypeScriptPath = typeScriptExtensionExpression.test(resolved) ? resolved : undefined;
+	if (typeof reference === 'string') {
+		rawSpecifier = reference;
+	} else if (isPluginTuple(reference)) {
+		[ rawSpecifier, options ] = reference;
 	} else {
-		specifier = rawSpecifier as PackageSpecifier;
-		resolved = specifier;
+		throw new ConfigurationError(isArray(reference) ? 'Invalid plugin reference (expected a [module specifier, options object] tuple).' : 'Invalid plugin object (expected { name: string, setup: function }).');
 	}
 
-	return { descriptor: typeof reference === 'string' ? specifier : [ specifier, reference[1] ], resolved, localTypeScriptPath };
+	if (Paths.isLocalSpecifier(rawSpecifier)) {
+		const resolved = Paths.absolute(projectDir, rawSpecifier);
+		return { specifier: rawSpecifier, options, resolved, localTypeScriptPath: typeScriptExtensionExpression.test(resolved) ? resolved : undefined };
+	}
+
+	const specifier = rawSpecifier as PackageSpecifier;
+
+	return { specifier, options, resolved: specifier, localTypeScriptPath: undefined };
 }
 
 /**
@@ -96,9 +99,7 @@ function resolvePluginReference(reference: PluginIdentifier, projectDir: Absolut
  * @param scope The tsnode scope handle (when created) and stable parent URL for scoped imports
  * @returns The resolved esbuild Plugin
  */
-async function resolveReference({ descriptor, resolved, localTypeScriptPath }: PluginReference, { handle, parentURL, compilerOptions, api, dependencies }: PluginScope) {
-	const [ specifier, options ] = typeof descriptor === 'string' ? [ descriptor, undefined ] : descriptor;
-
+async function resolveReference({ specifier, options, resolved, localTypeScriptPath }: PluginReference, { handle, parentURL, compilerOptions, api, dependencies }: PluginScope) {
 	let module: Record<string, unknown>;
 
 	try {

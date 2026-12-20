@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { isExportDeclaration, isImportDeclaration, isStringLiteral } from 'typescript/ast';
-import { Encoding, nodeModulesPathPattern } from '../constants';
+import { Encoding, nodeModulesPathPattern } from '../shared/constants';
 import type { Node } from 'typescript/ast';
 import type { API, CompilerOptions } from 'typescript/sync';
-import type { AbsolutePath } from '../@types';
+import type { AbsolutePath } from '../shared/types';
 
 const parseableSourceExtensionPattern = /\.[jt]sx?$/;
 

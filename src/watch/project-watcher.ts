@@ -1,9 +1,10 @@
-import { Paths } from '../paths';
-import { Logger } from '../logger';
-import { defaultSourceDirectory } from '../constants';
+import { Paths } from '../shared/paths';
+import { Logger } from '../logging/logger';
+import { defaultSourceDirectory } from '../shared/constants';
 import { flushPerformanceLog } from '../decorators/performance-logger';
 import type { Watchr, WatchrStats, FileSystemEvent, WatchrEventHandler } from '@d1g1tal/watchr';
-import type { AbsolutePath, RelativePath, ProjectBuildConfiguration, Closable } from '../@types';
+import type { AbsolutePath, RelativePath, Closable } from '../shared/types';
+import type { WatchConfiguration } from './types';
 
 export type FileSystemEventHandler = (event: FileSystemEvent, stats: WatchrStats, path: AbsolutePath, nextPath?: AbsolutePath) => void;
 
@@ -12,7 +13,7 @@ export type ProjectWatcherOptions = {
 	directory: AbsolutePath;
 	include?: readonly string[];
 	exclude?: readonly string[];
-	watch: ProjectBuildConfiguration['watch'];
+	watch: WatchConfiguration;
 	onChange: FileSystemEventHandler;
 };
 

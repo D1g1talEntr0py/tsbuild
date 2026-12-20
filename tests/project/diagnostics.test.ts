@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DiagnosticCategory, formatDiagnostics, formatDiagnosticsWithColorAndContext } from 'typescript/sync';
 import { toRootedFilePath } from 'typescript/path';
 import { dedupeDiagnostics, diagnosticsHost, handleTypeErrors } from '../../src/project/diagnostics';
-import { TypeCheckError } from '../../src/errors';
-import { Logger } from '../../src/logger';
-import { Paths } from '../../src/paths';
+import { TypeCheckError } from '../../src/shared/errors';
+import { Logger } from '../../src/logging/logger';
+import { Paths } from '../../src/shared/paths';
 import type { Diagnostic } from 'typescript/sync';
 
 const projectDirectory = Paths.absolute('/project');

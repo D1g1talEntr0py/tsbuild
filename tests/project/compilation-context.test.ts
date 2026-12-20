@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { API, DiagnosticCategory, ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import { toRootedDirectoryPath, toRootedFilePath } from 'typescript/path';
 import { CompilationContext } from '../../src/project/compilation-context';
-import { Paths } from '../../src/paths';
+import { Paths } from '../../src/shared/paths';
 import type { CompilationContextOptions } from '../../src/project/compilation-context';
 import type { Diagnostic, Snapshot } from 'typescript/sync';
 import type { MockInstance } from 'vitest';

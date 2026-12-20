@@ -1,7 +1,9 @@
 import { mkdir } from 'node:fs/promises';
-import { Paths } from '../paths';
-import { FileExtension, format } from '../constants';
-import type { AbsolutePath, IifeOptions } from '../@types/index';
+import { Paths } from '../shared/paths';
+import { isArray } from '../shared/type-predicates';
+import { FileExtension, format } from '../shared/constants';
+import type { AbsolutePath } from '../shared/types';
+import type { IifeOptions } from './types';
 import type { BuildOptions, BuildResult, OutputFile, Plugin } from 'esbuild';
 
 /** Result of creating an IIFE plugin, providing both the esbuild plugin and collected output file info */
@@ -62,7 +64,7 @@ export function createIifePluginHandle(options?: IifeOptions): IifePluginHandle 
 function extractEntryNames(entryPoints: BuildOptions['entryPoints']) {
 	if (!entryPoints) { return [] }
 
-	if (Array.isArray(entryPoints)) {
+	if (isArray(entryPoints)) {
 		const names: string[] = [];
 		for (const entry of entryPoints) {
 			if (typeof entry === 'string') {

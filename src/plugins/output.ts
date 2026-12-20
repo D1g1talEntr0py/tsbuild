@@ -1,14 +1,22 @@
 import { readFile } from 'node:fs/promises';
-import { Files } from '../files';
-import { Paths } from '../paths';
-import { FileExtension } from '../constants';
+import { Files } from '../shared/files';
+import { Paths } from '../shared/paths';
+import { FileExtension } from '../shared/constants';
 import { LanguageVariant, SyntaxKind } from 'typescript/ast';
 import { createScanner } from 'typescript/ast/scanner';
+import type { WriteFileOptions } from 'node:fs';
 import type { Metafile, OutputFile, Plugin } from 'esbuild';
-import type { AbsolutePath, WrittenFile, Mutable, SourceFile, PathDescriptor } from '../@types';
+import type { AbsolutePath, WrittenFile, PathDescriptor } from '../shared/types';
+import type { Mutable } from '../shared/utility-types';
 
 type MetafileOutputs = Metafile['outputs'];
 type MetafileOutputValues = MetafileOutputs[string];
+type SourceFile = {
+	readonly path: AbsolutePath;
+	readonly data: string | NodeJS.ArrayBufferView;
+	readonly size: number;
+	readonly options?: WriteFileOptions;
+};
 type ReplacementSpecifier = { start: number; end: number; content: string };
 type WriteOutputOptions = { iifeFiles?: OutputFile[], resolveImports?: boolean };
 

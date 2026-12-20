@@ -1,23 +1,38 @@
-import { Files } from '../files';
-import { Paths } from '../paths';
-import { Json } from '../json';
-import { Logger } from '../logger';
+import { Files } from '../shared/files';
+import { Paths } from '../shared/paths';
+import { Json } from '../shared/json';
+import { Logger } from '../logging/logger';
 import { randomUUID } from 'node:crypto';
 import { resolvePlugins } from '../plugins/resolve-plugin';
 import { createIifePluginHandle } from '../plugins/iife';
 import { createWriteOutputPlugin } from '../plugins/output';
 import { externalModulesPlugin } from '../plugins/external-modules';
-import { guard, TypeDefinition } from '../type-definition';
-import { BuildError, BundleError, ConfigurationError, castError } from '../errors';
-import { BuildMessageType, format, newLine, processEnvExpansionPattern, toJsxRenderingMode } from '../constants';
+import { BuildError, BundleError, ConfigurationError, castError } from '../shared/errors';
+import { predicateOfShape } from '../shared/type-guard';
+import { format, newLine } from '../shared/constants';
+import { toJsxRenderingMode } from './compiler-options';
 
 import type { API, CompilerOptions } from 'typescript/sync';
-import type { PackageJson } from '../entry-points';
+import type { PackageJson } from './entry-points';
 import type { BuildContext, BuildOptions, BuildResult, Message, OutputFile } from 'esbuild';
-import type { AbsolutePath, EntryPoints, JsonString, Plugin, ProjectBuildConfiguration, WrittenFile } from '../@types';
+import type { AbsolutePath, EntryPoints, JsonString, WrittenFile } from '../shared/types';
+import type { Plugin } from 'esbuild';
+import type { ProjectBuildConfiguration } from './types';
+import type { PluginScopeOptions } from '../plugins/types';
+
+const BuildMessageType = { ERROR: 'error', WARNING: 'warning' } as const;
+/** Pattern to match and expand process.env references in config values (e.g., "${process.env.npm_package_version}") */
+const processEnvExpansionPattern: RegExp = /\$\{process\.env\.([^}]+)\}/;
 
 type RunnerBuildOptions = Pick<ProjectBuildConfiguration, 'watch' | 'iife' | 'plugins' | 'noExternal' | 'env' | 'bundle' | 'packages' | 'platform' | 'sourceMap' | 'target' | 'banner' | 'footer' | 'outDir' | 'splitting' | 'minify'>;
 type RunnerOptions = { api: API; directory: AbsolutePath; compilerOptions: CompilerOptions; configFilePath: AbsolutePath; buildOptions: RunnerBuildOptions };
+
+/**
+ * Narrows a caught esbuild error to its structured failure shape (`{ errors, warnings }`).
+ * esbuild rejects with a plain object, not necessarily an Error instance.
+ * @param error - The caught value to narrow
+ */
+const isBuildFailure = predicateOfShape({ errors: [{ text: String }] });
 
 /** Owns esbuild execution, plugin scopes, and reusable watch resources. */
 export class EsbuildRunner implements AsyncDisposable {
@@ -28,9 +43,8 @@ export class EsbuildRunner implements AsyncDisposable {
 	#disposePromise?: Promise<void>;
 	readonly #directory: AbsolutePath;
 	readonly #compilerOptions: CompilerOptions;
-	readonly #api: API;
-	readonly #configFilePath: AbsolutePath;
 	readonly #buildOptions: RunnerBuildOptions;
+	readonly #pluginScopeOptions: Omit<PluginScopeOptions, 'namespace'>;
 	readonly #pluginDependencies: Set<AbsolutePath> = new Set();
 
 	/**
@@ -38,11 +52,10 @@ export class EsbuildRunner implements AsyncDisposable {
 	 * @param options - Directory, compiler configuration, and esbuild build settings
 	 */
 	constructor({ api, directory, compilerOptions, configFilePath, buildOptions }: RunnerOptions) {
-		this.#api = api;
 		this.#directory = directory;
 		this.#compilerOptions = compilerOptions;
-		this.#configFilePath = configFilePath;
 		this.#buildOptions = buildOptions;
+		this.#pluginScopeOptions = { tsconfigPath: configFilePath, compilerOptions, api };
 
 		if (buildOptions.noExternal.length > 0) {
 			this.#dependencyPaths = Files.read<JsonString<PackageJson>>(Paths.absolute(directory, 'package.json'))
@@ -68,12 +81,7 @@ export class EsbuildRunner implements AsyncDisposable {
 		const { build: esbuild, context: createEsbuildContext, formatMessages } = await import('esbuild');
 		const { plugins, iifeFiles } = await this.#configureTranspileOptions();
 
-		using pluginResolution = this.#buildOptions.plugins?.length ? await resolvePlugins(this.#buildOptions.plugins, this.#directory, {
-			namespace: `tsbuild-plugins:${randomUUID()}`,
-			tsconfigPath: this.#configFilePath,
-			compilerOptions: this.#compilerOptions,
-			api: this.#api
-		}) : undefined;
+		using pluginResolution = this.#buildOptions.plugins?.length ? await resolvePlugins(this.#buildOptions.plugins, this.#directory, { ...this.#pluginScopeOptions, namespace: `tsbuild-plugins:${randomUUID()}` }) : undefined;
 
 		if (pluginResolution !== undefined) { plugins.push(...pluginResolution.plugins) }
 
@@ -81,6 +89,7 @@ export class EsbuildRunner implements AsyncDisposable {
 		const writtenFiles: WrittenFile[] = [];
 		const canReuseContext = this.#buildOptions.watch.enabled && this.#buildOptions.iife === undefined && !this.#buildOptions.plugins?.length;
 		const defineKey = Json.serialize(define);
+		if (defineKey === undefined) { throw new BundleError('Could not serialize esbuild definitions.') }
 
 		// Invalidate the context if the define map has changed
 		if (canReuseContext && this.#context !== undefined && this.#contextDefine !== defineKey) { await this.invalidateContext() }
@@ -153,12 +162,6 @@ export class EsbuildRunner implements AsyncDisposable {
 		} catch (error) {
 			if (error instanceof BuildError) { throw error }
 
-			/**
-			 * Narrows a caught esbuild error to its structured `errors` array.
-			 * esbuild rejects with a plain object, not necessarily an Error instance.
-			 * @param error - The caught value to narrow
-			 */
-			const isBuildFailure = TypeDefinition.typeGuardOfShape({ errors: guard((value: unknown): value is Message[] => Array.isArray(value)) }, TypeDefinition.Mode.structural);
 			const errors = isBuildFailure(error) ? error.errors : undefined;
 			const message = errors !== undefined && errors.length > 0 ? (await formatMessages(errors, { kind: 'error', color: true })).join(newLine) : castError(error).message;
 
@@ -247,7 +250,7 @@ export class EsbuildRunner implements AsyncDisposable {
 		const envExpansion = new RegExp(processEnvExpansionPattern, 'g');
 		const warnedMissingVariables = new Set<string>();
 		for (const [ key, value ] of Object.entries(this.#buildOptions.env)) {
-			define[`import.meta.env.${key}`] = Json.serialize(value.replace(envExpansion, (_, envVar: string) => {
+			const definition = Json.serialize(value.replace(envExpansion, (_, envVar: string) => {
 				if (process.env[envVar] === undefined && !warnedMissingVariables.has(envVar)) {
 					warnedMissingVariables.add(envVar);
 					Logger.warn(`Environment variable ${envVar} is not set; substituting an empty string.`);
@@ -255,6 +258,8 @@ export class EsbuildRunner implements AsyncDisposable {
 
 				return process.env[envVar] ?? '';
 			}));
+			if (definition === undefined) { throw new BundleError(`Could not serialize esbuild definition for import.meta.env.${key}.`) }
+			define[`import.meta.env.${key}`] = definition;
 		}
 
 		return define;

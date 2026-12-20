@@ -2,17 +2,23 @@ import { readFileSync } from 'node:fs';
 import { formatDiagnostics } from 'typescript/sync';
 import { ScriptTarget } from 'typescript/ast';
 import { toRootedDirectoryPath } from 'typescript/path';
-import { Files } from '../files';
-import { Paths } from '../paths';
-import { Json } from '../json';
-import { Logger } from '../logger';
+import { Files } from '../shared/files';
+import { Paths } from '../shared/paths';
+import { Json } from '../shared/json';
+import { isRecord } from '../shared/type-predicates';
+import { Logger } from '../logging/logger';
 import { diagnosticsHost } from './diagnostics';
-import { ConfigurationError } from '../errors';
-import { compilerOptionOverrides, defaultSourceDirectory, defaultOutDirectory, defaultEntryPoint, defaultEntryFile, Platform, Encoding } from '../constants';
-import { type PackageJson, inferEntryPoints, normalizeEntryPoints } from '../entry-points';
-import type { API } from 'typescript/sync';
-import type { BuildOutputStyle } from '../build-output-style';
-import type { AbsolutePath, RelativePath, ProjectOptions, TypeScriptConfiguration, ReadConfigResult, EntryPoints, JsonString } from '../@types';
+import { ConfigurationError } from '../shared/errors';
+import { defaultSourceDirectory, defaultOutDirectory, defaultEntryPoint, defaultEntryFile, Encoding } from '../shared/constants';
+import { compilerOptionOverrides } from './compiler-options';
+import { type PackageJson, inferEntryPoints, normalizeEntryPoints } from './entry-points';
+import type { API, Diagnostic } from 'typescript/sync';
+import type { BuildOutputStyle } from '../logging/build-output-style';
+import type { AbsolutePath, RelativePath, EntryPoints, JsonString } from '../shared/types';
+import type { BuildOptions, ProjectOptions, TypeScriptConfiguration, TypeScriptOptions } from './types';
+
+const Platform = { NODE: 'node', BROWSER: 'browser', NEUTRAL: 'neutral' } as const;
+type ReadConfigResult = { config: TypeScriptOptions; error: undefined } | { config: undefined; error: Diagnostic };
 
 const domPredicate = (lib: string) => [ 'DOM', 'LIB.DOM.D.TS' ].includes(lib.toUpperCase());
 const jsonTsbuildKeys = [ 'entryPoints', 'platform', 'bundle', 'clean', 'outputStyle', 'packages', 'external', 'noExternal', 'dts', 'env', 'sourceMap', 'splitting', 'banner', 'footer', 'plugins', 'iife' ] as const;
@@ -77,39 +83,26 @@ function readOptionalJsonFile<T>(path: AbsolutePath): JsonString<T> | undefined 
  * @param keys - Valid keys for the object
  */
 function validateJsonObjectKeys(value: unknown, path: string, keys: readonly string[]) {
-	if (value === null || typeof value !== 'object' || Array.isArray(value)) { return }
+	if (!isRecord(value)) { return }
 
 	const allowedKeys = new Set(keys);
 	for (const key of Object.keys(value)) {
-		if (!allowedKeys.has(key)) {
-			throw new ConfigurationError(`Unknown configuration key "${path}.${key}". Valid keys: ${keys.join(', ')}`);
-		}
+		if (!allowedKeys.has(key)) { throw new ConfigurationError(`Unknown configuration key "${path}.${key}". Valid keys: ${keys.join(', ')}`) }
 	}
-}
-
-/**
- * Narrows a value to a non-array JSON object.
- * @param value - The value to narrow
- */
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-	return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 /**
  * Validates the JSON-only tsbuild configuration surface.
  * @param tsbuild - Raw tsbuild value read from tsconfig.json
  */
-function validateJsonTsbuildConfiguration(tsbuild: unknown) {
-	if (isPlainObject(tsbuild)) {
-		for (const option of [ 'minify', 'watch' ]) {
-			if (option in tsbuild) { throw new ConfigurationError(`Configuration option "tsbuild.${option}" is CLI-only; use the "--${option}" command-line option.`) }
-		}
+function validateJsonTsbuildConfiguration(tsbuild: BuildOptions | undefined) {
+	if (!isRecord(tsbuild)) { return }
+
+	for (const option of [ 'minify', 'watch' ]) {
+		if (option in tsbuild) { throw new ConfigurationError(`Configuration option "tsbuild.${option}" is CLI-only; use the "--${option}" command-line option.`) }
 	}
 
 	validateJsonObjectKeys(tsbuild, 'tsbuild', jsonTsbuildKeys);
-
-	if (!isPlainObject(tsbuild)) { return }
-
 	validateJsonObjectKeys(tsbuild['dts'], 'tsbuild.dts', jsonDtsKeys);
 	validateJsonObjectKeys(tsbuild['banner'], 'tsbuild.banner', jsonBannerFooterKeys);
 	validateJsonObjectKeys(tsbuild['footer'], 'tsbuild.footer', jsonBannerFooterKeys);
@@ -200,6 +193,6 @@ export function resolveConfiguration(api: API, directory: AbsolutePath, { cli: {
 		directory,
 		configFilePath: configFile,
 		rootNames: fileNames,
-		configFileParsingDiagnostics: errors,
+		configFileParsingDiagnostics: errors
 	};
 }

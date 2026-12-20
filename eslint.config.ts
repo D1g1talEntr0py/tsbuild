@@ -4,7 +4,7 @@ import { defineConfig } from 'eslint/config';
 import jsdoc from 'eslint-plugin-jsdoc';
 import tslint from 'typescript-eslint';
 
-export default defineConfig({ ignores: [ 'node_modules/**', 'tests/**', 'dist/**', '*.config.ts', 'src/dts/@types', 'src/@types' ] }, {
+export default defineConfig({ ignores: [ 'node_modules/**', 'tests/**', 'dist/**', '*.config.ts' ] }, {
 	extends: [
 		eslint.configs.recommended,
 		jsdoc.configs['flat/recommended-typescript'],
@@ -69,10 +69,13 @@ export default defineConfig({ ignores: [ 'node_modules/**', 'tests/**', 'dist/**
 		}]
 	}
 }, {
-	files: [ 'src/errors.ts', 'src/tsbuild.ts' ],
+	files: [ 'src/shared/errors.ts', 'src/cli.ts' ],
 	rules: {
 		'no-restricted-imports': ['error', {
 			patterns: [{ group: ['typescript'], message: 'This module must not import TypeScript directly.' }]
 		}]
 	}
+}, {
+    ...tslint.configs.disableTypeChecked,
+    files: ['scripts/**/*.ts']
 });

@@ -30,25 +30,30 @@ import {
 } from 'typescript/ast';
 import { getCombinedModifierFlags } from 'typescript/ast/utils';
 import MagicString from 'magic-string';
-import { BundleError } from '../errors';
-import { FileExtension, newLine, typeMatcher } from '../constants';
-import type { NameRange, PreProcessOutput } from './@types';
+import { BundleError } from '../shared/errors';
+import { FileExtension, newLine } from '../shared/constants';
+import { findUnusedCode } from './tree-shaker';
+import type { NameRange, PreProcessOutput } from './types';
 
 const commaCharacter = 44;
+const typeMatcher: RegExp = /\btype\b/;
 
-/** Checks whether a node is a `declare global { }` augmentation, which declares no bundle-level name.
+/**
+ * Checks whether a node is a `declare global { }` augmentation, which declares no bundle-level name.
  * @param node The node to check.
  */
 const isGlobalAugmentation = (node: Node) => isModuleDeclaration(node) && node.keyword !== SyntaxKind.NamespaceKeyword && isIdentifier(node.name) && node.name.text === 'global';
 
-/** Checks if there is a newline at the given position.
+/**
+ * Checks if there is a newline at the given position.
  * @param node The node to check.
  * @param position The position to check.
  * @returns True if there is a newline at the given position, false otherwise.
  */
 const newlineAt = (node: Node, position: number) => node.getSourceFile().getFullText()[position] === newLine;
 
-/** Gets the start position of a node.
+/**
+ * Gets the start position of a node.
  * @param node The node to get the start position for.
  * @returns The start position of the node.
  */
@@ -57,7 +62,8 @@ function getStart(node: Node) {
 	return start + (newlineAt(node, start) ? 1 : 0);
 }
 
-/** Gets the end position of a node.
+/**
+ * Gets the end position of a node.
  * @param node The node to get the end position for.
  * @returns The end position of the node.
  */
@@ -66,7 +72,8 @@ function getEnd(node: Node) {
 	return end + (newlineAt(node, end) ? 1 : 0);
 }
 
-/** Creates a NameRange spanning the given statement.
+/**
+ * Creates a NameRange spanning the given statement.
  * @param node The node to create the NameRange for.
  * @param start The start position of the range. Defaults to the node's start.
  * @param end The end position of the range. Defaults to the node's end.
@@ -84,7 +91,8 @@ export class UnsupportedSyntaxError extends BundleError {
 	}
 }
 
-/** Processes TypeScript declaration files before and after bundling.
+/**
+ * Processes TypeScript declaration files before and after bundling.
  *
  * Pre-processing prepares individual declaration files for bundling by:
  * - Removing export/default modifiers and adding declare modifiers
@@ -102,7 +110,8 @@ export class UnsupportedSyntaxError extends BundleError {
 export class DeclarationProcessor {
 	private constructor() { throw new Error('DeclarationProcessor is a static class and cannot be instantiated.') }
 
-	/** Pre-processes a declaration file before bundling.
+	/**
+	 * Pre-processes a declaration file before bundling.
 	 *
 	 * The pre-process step has the following goals:
 	 * - Fixes the "modifiers", removing any `export` modifier and adding any missing `declare` modifier
@@ -139,6 +148,10 @@ export class DeclarationProcessor {
 		 */
 		function parseReferenceDirectives(fileReferences: readonly FileReference[]) {
 			const referenceDirectives = new Set<string>();
+
+			// Line starts are computed on demand, so files without directives skip them entirely
+			if (fileReferences.length === 0) { return referenceDirectives }
+
 			const lineStarts = sourceFile.getLineStarts();
 
 			for (const { fileName, pos } of fileReferences) {
@@ -252,7 +265,8 @@ export class DeclarationProcessor {
 			if (needsDeclare && !hasDeclare) { code.appendRight(node.getStart(), 'declare ') }
 		}
 
-		/** Duplicates the exports of a namespace module declaration.
+		/**
+		 * Duplicates the exports of a namespace module declaration.
 		 * @param module The module declaration to process.
 		 */
 		function duplicateExports(module: ModuleDeclaration) {
@@ -267,7 +281,8 @@ export class DeclarationProcessor {
 			}
 		}
 
-		/** Gets the length of the whitespace starting at the given position.
+		/**
+		 * Gets the length of the whitespace starting at the given position.
 		 * @param start The start position to check for whitespace.
 		 * @param end The maximum end position.
 		 * @returns The length of the whitespace.
@@ -416,9 +431,17 @@ export class DeclarationProcessor {
 		 * - Resolve all the inline imports.
 		 * - Give any name-less `default export` a name.
 		 */
+		// An inline `import()` type contains the `import` keyword, spelled literally or with a `\u` escape.
+		// Statements containing neither are skipped instead of walked; both cursors only move forward, so the scan is linear.
+		let importAt = fullText.indexOf('import');
+		let escapeAt = fullText.indexOf('\\');
+
 		for (const node of sourceFile.statements) {
+			while (importAt !== -1 && importAt < node.pos) { importAt = fullText.indexOf('import', importAt + 1) }
+			while (escapeAt !== -1 && escapeAt < node.pos) { escapeAt = fullText.indexOf('\\', escapeAt + 1) }
+
 			// recursively check inline imports
-			checkInlineImport(node);
+			if ((importAt !== -1 && importAt < node.end) || (escapeAt !== -1 && escapeAt < node.end)) { checkInlineImport(node) }
 
 			// only function and class can be default exported, and be missing a name
 			if ((isFunctionDeclaration(node) || isClassDeclaration(node)) && !node.name) {
@@ -465,21 +488,24 @@ export class DeclarationProcessor {
 		return { code: code.toString(), typeReferences, fileReferences };
 	}
 
-	/** Check if a TypeScript declaration has specific modifier flags
+	/**
+	 * Check if a TypeScript declaration has specific modifier flags
 	 * @param node - The TypeScript declaration node
 	 * @param flags - The modifier flags to check for
 	 * @returns True if the node has all the specified flags
 	 */
 	static #matchesModifier = (node: Declaration, flags: ModifierFlags): boolean => (getCombinedModifierFlags(node) & flags) === flags;
 
-	/** Post-processes a bundled declaration file to clean up bundling artifacts.
+	/**
+	 * Post-processes a bundled declaration file: cleans up bundling artifacts and tree-shakes declarations and imports that nothing exported refers to.
 	 * @param sourceFile The source file to process
 	 * @returns The processed source code
 	 */
 	static postProcess(sourceFile: SourceFile): string {
 		const magic = new MagicString(sourceFile.getFullText());
 
-		/** Visit a node and apply code transformations using MagicString for O(1) edits.
+		/**
+		 * Visit a node and apply code transformations using MagicString for O(1) edits.
 		 * Handles empty statements, import/export path fixes, and redundant namespace export elements.
 		 * @param node The AST node to visit
 		 */
@@ -511,6 +537,10 @@ export class DeclarationProcessor {
 		}
 
 		visitNode(sourceFile);
+
+		for (const { start, end, replacement } of findUnusedCode(sourceFile)) {
+			if (replacement === undefined) { magic.remove(start, end) } else { magic.overwrite(start, end, replacement) }
+		}
 
 		return magic.toString();
 	}

@@ -1,13 +1,15 @@
-import { Paths } from '../paths';
-import { createPatternMatcher } from '../pattern-matcher';
+import { Paths } from '../shared/paths';
+import { createPatternMatcher } from '../shared/pattern-matcher';
 import MagicString from 'magic-string';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
-import { BundleError } from '../errors';
-import { Logger } from '../logger';
+import { BundleError } from '../shared/errors';
+import { Logger } from '../logging/logger';
 import { DeclarationProcessor } from './declaration-processor';
 import { parseSourceFiles, sourceFileBatchSize } from './source-file-batches';
-import { alwaysUndefined, defaultDirOptions, Encoding, sourceScriptExtensionExpression, FileExtension, newLine } from '../constants';
+import { stripImportsExports, type StripperContext } from './import-export-stripper';
+import { collectEntryImportBindings, entryOutputSpecifier, mergeImports, moduleSpecifierText, relativeModuleSpecifier } from './import-helpers';
+import { alwaysUndefined, defaultDirOptions, Encoding, FileExtension, newLine } from '../shared/constants';
 import {
 	isImportDeclaration,
 	isExportDeclaration,
@@ -21,21 +23,18 @@ import {
 	isModuleBlock,
 	isNamedExports,
 	isNamedImports,
-	isNamespaceExport,
-	isIdentifier,
-	isNamespaceImport,
-	isQualifiedName,
-	isExportAssignment,
-	SyntaxKind
+	isIdentifier
 } from 'typescript/ast';
 import { createFileSystemLayer } from 'typescript/fs';
-import type { SourceFile, Node, StringLiteral } from 'typescript/ast';
+import type { SourceFile, Node } from 'typescript/ast';
 import type { ModuleResolver, Snapshot } from 'typescript/sync';
-import type { AbsolutePath, CachedDeclaration, EntryPoints, RelativePath, WrittenFile } from '../@types';
-import type { ModuleInfo, DtsBundleOptions, DtsCompilerOptions, IdentifierMap, DeclarationCode, ModuleDependencyGraph, ExternalImport, ExportedName, NamespaceExport, EntryImportBinding, EntryImportMode, EntryReferences } from './@types';
+import type { AbsolutePath, EntryPoints, WrittenFile } from '../shared/types';
+import type { CachedDeclaration } from './types';
+import type { ModuleInfo, DtsBundleOptions, DtsCompilerOptions, IdentifierMap, ModuleDependencyGraph, ExternalImport, ExportedName, EntryImportBinding, EntryImportMode, EntryReferences } from './types';
 
 /** Default main-thread budget, in milliseconds, between event-loop turns while declarations are bundled alongside transpilation */
 const defaultYieldIntervalMs = 10;
+const sourceScriptExtensionExpression: RegExp = /(?<!\.d)\.[jt]sx?$/;
 const nodeModules = '/node_modules/';
 const emptySet: ReadonlySet<string> = new Set();
 const noEntryReferences: EntryReferences = { specifiers: new Map(), bindings: new Map(), reexports: new Map(), isEntryModule: false };
@@ -61,136 +60,6 @@ const isNonEmptyString = (block: string) => block.length > 0;
 const typeReferenceMapper = (reference: string) => `/// <reference types="${reference}" />`;
 
 /**
- * Import/export module specifiers are always string literals in parsed declaration files.
- * @param moduleSpecifier - The module specifier expression node from an import/export declaration
- */
-const moduleSpecifierText = (moduleSpecifier: Node) => (moduleSpecifier as StringLiteral).text;
-
-/**
- * Computes the relative module specifier from one path to another.
- * Ensures consistent POSIX-style path separators.
- * @param fromPath - The path of the importing module
- * @param toPath - The path of the target module
- */
-function relativeModuleSpecifier(fromPath: AbsolutePath, toPath: AbsolutePath) {
-	// Posix is used to ensure consistent path separators across platforms for module specifiers.
-	const specifier = Paths.Posix.relative(Paths.Posix.directoryName(fromPath), toPath);
-
-	return specifier.startsWith('.') ? specifier : `./${specifier}` as RelativePath;
-}
-
-/**
- * Merges structured external imports from the same module into single import statements.
- * Pure Map aggregation — no regex, no text parsing.
- *
- * @param imports - Structured external imports collected from all modules
- * @returns Array of merged, deduplicated import statement strings
- */
-function mergeImports(imports: ExternalImport[]) {
-	const raw = new Set<string>();
-	// Map key: type-only marker, specifier and import attributes, so type-only, value and differently attributed imports stay separate
-	const merged = new Map<string, { specifier: string; isType: boolean; names: Set<string>; attributes?: string }>();
-
-	for (const imp of imports) {
-		if (imp.kind === 'raw') {
-			raw.add(imp.text);
-			continue;
-		}
-
-		const key = `${imp.isType ? 'type:' : ''}${imp.specifier}${imp.attributes === undefined ? '' : ` ${imp.attributes}`}`;
-		let entry = merged.get(key);
-
-		if (entry === undefined) {
-			entry = { specifier: imp.specifier, isType: imp.isType, names: new Set(), attributes: imp.attributes };
-			merged.set(key, entry);
-		}
-
-		for (const name of imp.names) { entry.names.add(name) }
-	}
-
-	const result: string[] = [];
-
-	for (const { specifier, isType, names, attributes } of merged.values()) {
-		result.push(`${isType ? 'import type' : 'import'} { ${Array.from(names).sort().join(', ')} } from "${specifier}"${attributes === undefined ? '' : ` ${attributes}`};`);
-	}
-
-	for (const text of raw) { result.push(text) }
-
-	return result;
-}
-
-/**
- * Computes the specifier one entry's declarations use to import another entry's output.
- * @param fromEntryName - Output name of the importing entry
- * @param toEntryName - Output name of the referenced entry
- * @returns A relative `.js` specifier
- */
-function entryOutputSpecifier(fromEntryName: string, toEntryName: string) {
-	const fromDirectory = Paths.Posix.directoryName(`/${fromEntryName}`);
-	const specifier = Paths.Posix.relative(fromDirectory, `/${toEntryName}`) + FileExtension.JS;
-
-	return specifier.startsWith('../') ? specifier : `./${specifier}`;
-}
-
-/**
- * Collects imports and non-entry re-exports that bind another entry's exports.
- * @param sourceFile - The module's parsed declarations
- * @param specifiers - Source specifiers mapped to bundled entry output specifiers
- * @param isEntryModule - Whether this module is the entry being bundled
- * @returns Import and re-export bindings in statement order
- */
-function collectEntryImportBindings(sourceFile: SourceFile, specifiers: ReadonlyMap<string, string>, isEntryModule: boolean) {
-	const imports: EntryImportBinding[] = [];
-	const reexports: EntryImportBinding[] = [];
-
-	for (const statement of sourceFile.statements) {
-		if (isImportDeclaration(statement)) {
-			const specifier = specifiers.get(moduleSpecifierText(statement.moduleSpecifier));
-			const importClause = statement.importClause;
-
-			if (specifier === undefined || importClause === undefined) { continue }
-
-			const mode: EntryImportMode = importClause.phaseModifier === SyntaxKind.TypeKeyword ? 'type' : 'value';
-
-			if (importClause.name) { imports.push({ specifier, importedName: 'default', localName: importClause.name.text, mode }) }
-
-			const namedBindings = importClause.namedBindings;
-
-			if (namedBindings && isNamespaceImport(namedBindings)) {
-				imports.push({ specifier, importedName: '*', localName: namedBindings.name.text, mode });
-			} else if (namedBindings) {
-				for (const { name, propertyName, isTypeOnly } of namedBindings.elements) {
-					imports.push({ specifier, importedName: propertyName?.text ?? name.text, localName: name.text, mode: isTypeOnly ? 'inline-type' : mode });
-				}
-			}
-		} else if (!isEntryModule && isExportDeclaration(statement) && statement.moduleSpecifier && statement.exportClause && isNamedExports(statement.exportClause)) {
-			const specifier = specifiers.get(moduleSpecifierText(statement.moduleSpecifier));
-
-			if (specifier === undefined) { continue }
-
-			for (const { name, propertyName, isTypeOnly } of statement.exportClause.elements) {
-				reexports.push({ specifier, importedName: propertyName?.text ?? name.text, localName: name.text, mode: statement.isTypeOnly || isTypeOnly ? 'type' : 'value' });
-			}
-		}
-	}
-
-	return { imports, reexports };
-}
-
-/**
- * Converts a binding to another entry's export into a structured import.
- * @param binding - The binding to import
- * @returns The structured import
- */
-function toEntryImport({ specifier, importedName, localName, mode }: EntryImportBinding): ExternalImport {
-	if (importedName === '*') { return { kind: 'raw', text: `import ${mode === 'value' ? '' : 'type '}* as ${localName} from "${specifier}";` } }
-
-	const name = importedName === localName ? localName : `${importedName} as ${localName}`;
-
-	return { kind: 'named', specifier, isType: mode === 'type', names: [ mode === 'inline-type' ? `type ${name}` : name ] };
-}
-
-/**
  * A minimal DTS bundler that combines TypeScript declaration files.
  * This replaces the Rollup-based approach with a simpler, more direct implementation
  * that leverages the declarations we already have in memory.
@@ -203,7 +72,7 @@ function toEntryImport({ specifier, importedName, localName, mode }: EntryImport
  * What it does NOT do:
  * - Create TypeScript programs (we already have one)
  * - Generate declarations (TypeScript does this)
- * - Complex tree-shaking (keep it simple)
+ * - Tree-shake (DeclarationProcessor removes unreachable declarations per module, before bundling)
  */
 class DeclarationBundler implements Disposable {
 	/** Time after which the next checkpoint yields */
@@ -234,6 +103,8 @@ class DeclarationBundler implements Disposable {
 	readonly #matchExternal: (id: string) => boolean;
 	/** Pre-built matcher for noExternal patterns — O(1) string lookups + cached regex tests */
 	readonly #matchNoExternal: (id: string) => boolean;
+	/** Hooks the import/export stripper uses to reach this bundler's resolution and external matching */
+	readonly #stripperContext: StripperContext = { matchExternal: (specifier) => this.#matchExternal(specifier), resolveModules: (specifiers, containingFile) => this.#resolveModules(specifiers, containingFile) };
 	static readonly #exportMapper = ({ localName, exportedName }: ExportedName) => localName === exportedName ? localName : `${localName} as ${exportedName}`;
 	/** Same ordering as `localeCompare`, without rebuilding ICU collation state on every comparison */
 	static readonly #collator = new Intl.Collator();
@@ -334,7 +205,7 @@ class DeclarationBundler implements Disposable {
 		for (const [ path, outputPath ] of sharedModules) {
 			if (entryOutputs.has(path)) { continue }
 
-			const declaration = this.#declarationFiles.get(path as AbsolutePath);
+			const declaration = this.#declarationFiles.get(path);
 
 			if (declaration === undefined) { continue }
 
@@ -739,282 +610,6 @@ class DeclarationBundler implements Disposable {
 	}
 
 	/**
-	 * Remove import/export statements from code, but preserve external imports
-	 * Fully AST-based approach using magic-string for efficient code manipulation
-	 * @param code - Declaration file content
-	 * @param sourceFile - Parsed source file AST (required to avoid re-parsing)
-	 * @param identifiers - Pre-computed type and value identifiers (to avoid re-computation)
-	 * @param bundledImportPaths - Set of resolved file paths that were bundled (to exclude from external imports)
-	 * @param renameMap - Map of renamed identifiers (name:path -> newName)
-	 * @param modulePath - Path of current module for looking up renames
-	 * @param dependencyExports - Export bindings collected from dependencies already processed
-	 * @returns Object with processed code, collected external imports, and exported names (separated by type/value)
-	 */
-	#stripImportsExports(code: string, sourceFile: SourceFile, identifiers: IdentifierMap, bundledImportPaths: ReadonlySet<string>, renameMap: Map<string, string>, modulePath: AbsolutePath, dependencyExports: ReadonlyMap<AbsolutePath, ReadonlyMap<string, ExportedName>>, sharedModules: ReadonlyMap<AbsolutePath, AbsolutePath>, bundleOutputPath: AbsolutePath, entryReferences: EntryReferences): DeclarationCode {
-		const externalImports: ExternalImport[] = [];
-		const typeExports: ExportedName[] = [];
-		const valueExports: ExportedName[] = [];
-		const namespaceExports: NamespaceExport[] = [];
-		// Candidate bindings from bundled `export * from` statements, resolved once all explicit exports are known
-		const starExports: ExportedName[] = [];
-		// Use pre-computed identifiers directly - they're already Sets
-		const { types: typeIdentifiers, values: valueIdentifiers } = identifiers;
-		// Use MagicString for efficient code manipulation
-		const magic = new MagicString(code);
-		const moduleRenames = new Map<string, string>();
-		const localBindings = new Map<string, string>();
-		const exportsMapper = (name: string) => moduleRenames.get(localBindings.get(name) ?? name) ?? localBindings.get(name) ?? name;
-
-		// Apply renaming for identifiers from this module
-		for (const name of typeIdentifiers) {
-			const renamed = renameMap.get(`${name}:${modulePath}`);
-
-			if (renamed) { moduleRenames.set(name, renamed) }
-		}
-
-		for (const name of valueIdentifiers) {
-			const renamed = renameMap.get(`${name}:${modulePath}`);
-
-			if (renamed) { moduleRenames.set(name, renamed) }
-		}
-
-		for (const [ name, { localName } ] of entryReferences.bindings) {
-			if (localName !== name && !typeIdentifiers.has(name) && !valueIdentifiers.has(name)) { moduleRenames.set(name, localName) }
-		}
-
-		// Namespace aliases from bundled `import * as Alias` statements.
-		// When a namespace import is bundled (inlined), all `Alias.Name` qualified references must be flattened to plain `Name` since the alias is removed.
-		const bundledNamespaceAliases = new Set<string>();
-
-		// Process all statements using the source file AST
-		for (const statement of sourceFile.statements) {
-			if (isImportDeclaration(statement)) {
-				const moduleSpecifier = moduleSpecifierText(statement.moduleSpecifier);
-				const entrySpecifier = entryReferences.specifiers.get(moduleSpecifier);
-
-				if (entrySpecifier !== undefined) {
-					if (statement.importClause === undefined) { externalImports.push({ kind: 'raw', text: `import "${entrySpecifier}";` }) }
-
-					magic.remove(statement.pos, statement.end);
-
-					continue;
-				}
-
-				const resolvedPath = this.#resolveModules([ moduleSpecifier ], modulePath)[0];
-				const sharedOutputPath = resolvedPath === undefined ? undefined : sharedModules.get(Paths.absolute(resolvedPath));
-				const outputSpecifier = sharedOutputPath === undefined ? moduleSpecifier : relativeModuleSpecifier(bundleOutputPath, sharedOutputPath);
-
-				if (outputSpecifier !== moduleSpecifier) {
-					magic.overwrite(statement.moduleSpecifier.getStart() + 1, statement.moduleSpecifier.getEnd() - 1, outputSpecifier);
-				}
-
-				const resolvedExports = resolvedPath === undefined ? undefined : dependencyExports.get(resolvedPath);
-				const importClause = statement.importClause;
-
-				if (resolvedExports && importClause) {
-					if (importClause.name) {
-						const imported = resolvedExports.get('default');
-
-						if (imported) { localBindings.set(importClause.name.text, imported.localName) }
-					}
-
-					if (importClause.namedBindings && isNamedImports(importClause.namedBindings)) {
-						for (const { name, propertyName } of importClause.namedBindings.elements) {
-							const imported = resolvedExports.get(propertyName?.text ?? name.text);
-
-							if (imported) { localBindings.set(name.text, imported.localName) }
-						}
-					}
-				}
-
-				// Keep as external if:
-				// 1. It explicitly matches external patterns, OR
-				// 2. It's NOT in the bundled specifiers (meaning it didn't get bundled in module graph)
-				// Bundled specifiers are those that were successfully resolved and added to the module graph
-				// Keep as external import if it's explicitly external OR wasn't bundled
-				if (this.#matchExternal(moduleSpecifier) || !bundledImportPaths.has(moduleSpecifier)) {
-					// Extract structured metadata from the AST instead of round-tripping through text+regex
-					const importClause = statement.importClause;
-					const namedBindings = importClause?.namedBindings;
-
-					if (importClause && !importClause.name && namedBindings && isNamedImports(namedBindings)) {
-						// Standard `import { A, B } from 'x'` or `import type { A } from 'x'`
-						const names: string[] = [];
-
-						for (const { name, propertyName, isTypeOnly } of namedBindings.elements) {
-							const original = propertyName?.text;
-							// Inline `type` markers (e.g. `import { type Foo }`) are preserved per-element
-							const prefix = isTypeOnly ? 'type ' : '';
-
-							names.push(original ? `${prefix}${original} as ${name.text}` : `${prefix}${name.text}`);
-						}
-
-						// Import attributes (e.g. `with { "resolution-mode": "import" }`) change how the specifier resolves, so keep them
-						const attributes = statement.attributes === undefined ? undefined : code.substring(statement.attributes.pos, statement.attributes.end).trim();
-
-						externalImports.push({ kind: 'named', specifier: outputSpecifier, isType: importClause?.phaseModifier === SyntaxKind.TypeKeyword, names, attributes });
-					} else {
-						// Default imports, namespace imports, side-effect imports — keep verbatim
-						externalImports.push({ kind: 'raw', text: magic.slice(statement.pos, statement.end).trim() });
-					}
-				} else if (statement.importClause?.namedBindings && isNamespaceImport(statement.importClause.namedBindings)) {
-					// Bundled namespace import: `import * as Alias from './bundled'`
-					// Record alias so qualified references (Alias.X) can be flattened to X
-					bundledNamespaceAliases.add(statement.importClause.namedBindings.name.text);
-				}
-				// Otherwise it was bundled - don't keep it as external, it's in the combined code
-
-				// Remove all import statements (internal ones are bundled, external ones are collected above)
-				magic.remove(statement.pos, statement.end);
-			} else if (isExportDeclaration(statement)) {
-				// Export from another module: export { X } from './module'
-				if (statement.moduleSpecifier) {
-					const exportModuleSpecifier = moduleSpecifierText(statement.moduleSpecifier);
-					const entrySpecifier = entryReferences.specifiers.get(exportModuleSpecifier);
-
-					if (entrySpecifier !== undefined) {
-						if (entryReferences.isEntryModule) {
-							magic.overwrite(statement.moduleSpecifier.getStart() + 1, statement.moduleSpecifier.getEnd() - 1, entrySpecifier);
-						} else {
-							magic.remove(statement.pos, statement.end);
-						}
-
-						continue;
-					}
-
-					const resolvedTarget = this.#resolveModules([ exportModuleSpecifier ], modulePath)[0];
-					const sharedOutputPath = resolvedTarget === undefined ? undefined : sharedModules.get(Paths.absolute(resolvedTarget));
-					const outputSpecifier = sharedOutputPath === undefined ? exportModuleSpecifier : relativeModuleSpecifier(bundleOutputPath, sharedOutputPath);
-
-					if (outputSpecifier !== exportModuleSpecifier) {
-						magic.overwrite(statement.moduleSpecifier.getStart() + 1, statement.moduleSpecifier.getEnd() - 1, outputSpecifier);
-					}
-
-					const isBundled = bundledImportPaths.has(exportModuleSpecifier);
-					const resolvedPath = isBundled ? this.#resolveModules([ exportModuleSpecifier ], modulePath)[0] : undefined;
-					const resolvedExports = resolvedPath === undefined ? undefined : dependencyExports.get(resolvedPath);
-
-					if (resolvedExports) {
-						const { exportClause } = statement;
-
-						if (exportClause === undefined) {
-							// `export * from './module'` re-exports every binding except `default`
-							for (const [ exportedName, { localName, isType } ] of resolvedExports) {
-								if (exportedName !== 'default') { starExports.push({ localName, exportedName, isType: statement.isTypeOnly || isType }) }
-							}
-						} else if (isNamespaceExport(exportClause)) {
-							// `export * as name from './module'` exposes the whole module object, including `default`
-							namespaceExports.push({ exportedName: exportClause.name.text, isType: statement.isTypeOnly, members: Array.from(resolvedExports.values()) });
-						} else {
-							for (const { name, propertyName, isTypeOnly } of exportClause.elements) {
-								const importedName = propertyName?.text ?? name.text;
-								const exported = { localName: resolvedExports.get(importedName)?.localName ?? importedName, exportedName: name.text, isType: statement.isTypeOnly || isTypeOnly };
-
-								if (exported.isType) { typeExports.push(exported) } else { valueExports.push(exported) }
-							}
-						}
-					}
-					// Keep external or unresolved re-exports verbatim so public APIs are preserved.
-					// Only strip re-exports that were actually bundled into the combined output.
-					if (isBundled) { magic.remove(statement.pos, statement.end) }
-
-					continue;
-				}
-
-				// Standalone export: export { X, Y, Z }, export type { A, B }, or the empty module marker export {}
-				if (statement.exportClause && isNamedExports(statement.exportClause)) {
-					for (const { name, propertyName } of statement.exportClause.elements) {
-						const localName = propertyName?.text ?? name.text;
-						const exported = { localName: exportsMapper(localName), exportedName: name.text, isType: statement.isTypeOnly };
-						const entryImportMode = entryReferences.bindings.get(localName)?.mode;
-
-						// Categorize as type or value. Values take precedence (classes/enums are both)
-						if (valueIdentifiers.has(localName) || localBindings.has(localName) && !statement.isTypeOnly) {
-							valueExports.push(exported);
-						} else if (typeIdentifiers.has(localName) || localBindings.has(localName) || entryImportMode !== undefined && entryImportMode !== 'value') {
-							typeExports.push(exported);
-						} else {
-							// Unknown, assume value (safer default)
-							valueExports.push(exported);
-						}
-					}
-
-					// Remove the export statement
-					magic.remove(statement.pos, statement.end);
-				}
-			} else if (isExportAssignment(statement)) {
-				// Handle export default assignment: export default ...
-				if (isIdentifier(statement.expression)) {
-					valueExports.push({ localName: exportsMapper(statement.expression.text), exportedName: 'default', isType: false });
-				}
-
-				magic.remove(statement.pos, statement.end);
-			}
-		}
-
-		for (const binding of entryReferences.bindings.values()) { externalImports.push(toEntryImport(binding)) }
-
-		for (const [ exportedName, { localName, mode } ] of entryReferences.reexports) {
-			const exported = { localName, exportedName, isType: mode !== 'value' };
-
-			if (exported.isType) { typeExports.push(exported) } else { valueExports.push(exported) }
-		}
-
-		// Apply renaming to all identifier occurrences and flatten qualified names from bundled namespaces.
-		// Combined into a single AST walk to avoid traversing the tree multiple times.
-		// IMPORTANT: Only visit declaration statements, NOT import/export declarations.
-		// Import and export declarations are removed via magic.remove() above.
-		// Calling magic.overwrite() on an already-removed range reinserts the text.
-		for (const [localName, importedName] of localBindings) { moduleRenames.set(localName, exportsMapper(importedName)) }
-
-		const hasRenames = moduleRenames.size > 0;
-		const hasBundledAliases = bundledNamespaceAliases.size > 0;
-
-		if (hasRenames || hasBundledAliases) {
-			const visit = (node: Node): void => {
-				if (hasBundledAliases && isQualifiedName(node) && isIdentifier(node.left) && bundledNamespaceAliases.has(node.left.text)) {
-					// Flatten `Alias.Name` → `Name` when the alias was bundled away.
-					magic.remove(node.left.getStart(), node.right.getStart());
-				} else if (hasRenames && isIdentifier(node)) {
-					const renamed = moduleRenames.get(node.text);
-
-					if (renamed) { magic.overwrite(node.getStart(), node.end, renamed) }
-				}
-
-				node.forEachChild(visit);
-			};
-
-			for (const statement of sourceFile.statements) {
-				if (!isImportDeclaration(statement) && !isExportDeclaration(statement) && !isExportAssignment(statement)) { visit(statement) }
-			}
-		}
-
-		// Value exports take precedence - remove any types that are also values. `isType` is normalized to the bucket so dependents see the binding kind
-		const finalValueExports = new Map<string, ExportedName>();
-		for (const exported of valueExports) { finalValueExports.set(exported.exportedName, { ...exported, isType: false }) }
-
-		const finalTypeExports = new Map<string, ExportedName>();
-		for (const exported of typeExports) {
-			if (!finalValueExports.has(exported.exportedName)) { finalTypeExports.set(exported.exportedName, { ...exported, isType: true }) }
-		}
-
-		// Star exports never shadow explicit exports, and a name provided by several stars with different bindings is ambiguous and not exported
-		const explicitNames = new Set([ ...finalValueExports.keys(), ...finalTypeExports.keys(), ...namespaceExports.map(({ exportedName }) => exportedName) ]);
-		for (const [ exportedName, candidates ] of Map.groupBy(starExports, ({ exportedName }) => exportedName)) {
-			const [ first ] = candidates as [ ExportedName, ...ExportedName[] ];
-
-			if (explicitNames.has(exportedName) || candidates.some(({ localName }) => localName !== first.localName)) { continue }
-
-			// The same binding reached through several stars stays a value unless every path is type-only
-			const exported = { ...first, isType: candidates.every(({ isType }) => isType) };
-
-			if (exported.isType) { finalTypeExports.set(exportedName, exported) } else { finalValueExports.set(exportedName, exported) }
-		}
-
-		return { code: magic.toString(), externalImports, typeExports: Array.from(finalTypeExports.values()), valueExports: Array.from(finalValueExports.values()), namespaceExports };
-	}
-
-	/**
 	 * Parses the not yet cached declarations among `paths` in bounded API batches and caches their syntax trees.
 	 * Leases are released as soon as each batch is parsed; the decoded trees stay readable locally.
 	 * @param paths - Normalized module paths about to be visited
@@ -1060,6 +655,7 @@ class DeclarationBundler implements Disposable {
 	 * Build a dependency graph of all modules starting from entry point.
 	 * Modules are discovered breadth-first so each newly discovered set of modules is parsed in batched round trips.
 	 * @param entryPoint - The entry point file path
+	 * @param entryName - The name of the entry module
 	 * @returns Map of file paths to module information with bundled specifiers tracked
 	 */
 	async #buildModuleGraph(entryPoint: AbsolutePath, entryName: string): Promise<ModuleDependencyGraph> {
@@ -1176,6 +772,8 @@ class DeclarationBundler implements Disposable {
 	 * @param bundledSpecifiers - Map of module paths to their bundled import specifiers
 	 * @param sharedModules - Map of shared module paths to their absolute paths, used for resolving imports
 	 * @param bundleOutputPath - Output directory for the bundled declarations
+	 * @param entrySpecifiers - Map of entry module paths to their import specifiers
+	 * @param entryModulePath - The path of the entry module
 	 * @returns Object containing combined code, all exported identifiers, and all declarations from bundled modules
 	 */
 	async #combineModules(sortedModules: ModuleInfo[], bundledSpecifiers: ReadonlyMap<AbsolutePath, ReadonlySet<string>>, sharedModules: ReadonlyMap<AbsolutePath, AbsolutePath>, bundleOutputPath: AbsolutePath, entrySpecifiers: ReadonlyMap<AbsolutePath, ReadonlyMap<string, string>>, entryModulePath: AbsolutePath) {
@@ -1299,7 +897,7 @@ class DeclarationBundler implements Disposable {
 			// Strip import/export statements, preserving external imports.
 			// Use cached identifiers and sourceFile (both always present after buildModuleGraph).
 			const bundledForThisModule = bundledSpecifiers.get(path) ?? emptySet;
-			const { code: strippedCode, externalImports, typeExports: moduleTypeExports, valueExports: moduleValueExports, namespaceExports } = this.#stripImportsExports(code, sourceFile, { types, values }, bundledForThisModule, renameMap, path, moduleExports, sharedModules, bundleOutputPath, moduleEntryReferences.get(path) ?? noEntryReferences);
+			const { code: strippedCode, externalImports, typeExports: moduleTypeExports, valueExports: moduleValueExports, namespaceExports } = stripImportsExports(this.#stripperContext, code, sourceFile, { types, values }, bundledForThisModule, renameMap, path, moduleExports, sharedModules, bundleOutputPath, moduleEntryReferences.get(path) ?? noEntryReferences);
 
 			// Collect external imports from all modules (merged later by mergeImports)
 			for (const imp of externalImports) { allExternalImports.push(imp) }
@@ -1436,8 +1034,7 @@ class DeclarationBundler implements Disposable {
 		await this.yieldToEventLoop();
 		const code = await this.#combineModules(this.#sortModules(bundledModules, dtsEntryPoint), filteredSpecifiers, sharedModules, outputPath, entrySpecifiers, dtsEntryPoint);
 
-		// Post-process combined modules to fix any issues
-		// Tree-shaking is now done during combineModules
+		// Post-process combined modules: fix bundling artifacts and tree-shake unreachable declarations and imports
 		await this.yieldToEventLoop();
 		const sourceFile = this.#parse(dtsEntryPoint, code);
 		await this.yieldToEventLoop();

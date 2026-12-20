@@ -1,5 +1,9 @@
-import { processManager } from '../process-manager';
-import type { ClosableConstructor } from '../@types';
+/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument */
+
+import { processManager } from '../runtime/process-manager';
+import type { Closable } from '../shared/types';
+
+type ClosableConstructor = new (...args: any[]) => Closable;
 
 /**
  * Decorator to automatically close the instance on process exit.
@@ -10,9 +14,8 @@ import type { ClosableConstructor } from '../@types';
 export function closeOnExit<T extends ClosableConstructor>(value: T, _context: ClassDecoratorContext<T>): T {
 	// Return a new class that extends the original and registers with processManager
 	return class extends value {
-		// eslint-disable-next-line @typescript-eslint/no-explicit-any - TypeScript requires the use of any[] for generic mixin constructors
+		// TypeScript requires the use of any[] for generic mixin constructors
 		constructor(...args: any[]) {
-			// eslint-disable-next-line @typescript-eslint/no-unsafe-argument
 			super(...args);
 			processManager.addCloseable(this);
 		}

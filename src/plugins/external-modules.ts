@@ -1,6 +1,6 @@
-import { Paths } from '../paths';
-import { createPatternMatcher } from '../pattern-matcher';
-import type { Pattern } from '../@types';
+import { Paths } from '../shared/paths';
+import { createPatternMatcher } from '../shared/pattern-matcher';
+import type { Pattern } from '../shared/types';
 import type { OnResolveResult, Plugin } from 'esbuild';
 
 type ExternalModulesPluginOptions = { dependencies?: Pattern[], noExternal?: Pattern[], paths?: Record<string, string[]> };
@@ -25,7 +25,8 @@ export const externalModulesPlugin = ({ dependencies = [], noExternal = [], path
 
 	return {
 		name: 'esbuild:external-modules',
-		/** Configure the plugin to handle external modules
+		/**
+		 * Configure the plugin to handle external modules
 		 * @param build The esbuild build instance
 		 */
 		setup(build) {

@@ -1,7 +1,7 @@
-import { Paths } from '../paths';
+import { Paths } from '../shared/paths';
 import { EmitOnly } from 'typescript/sync';
-import { FileExtension } from '../constants';
-import type { AbsolutePath, RelativePath } from '../@types';
+import { FileExtension } from '../shared/constants';
+import type { AbsolutePath, RelativePath } from '../shared/types';
 import type { API, CompilerOptions, Diagnostic, FileNotifications, Program, ProjectReference, Snapshot, SyntheticProjectId } from 'typescript/sync';
 
 /** Inputs needed to construct and rebuild a TypeScript compiler session. */
@@ -33,6 +33,7 @@ type Generation = { snapshot: Snapshot; program: Program<SyntheticProjectId> };
  * @param program - Program to query
  * @param declaration - Whether declarations are enabled
  * @param noEmit - Whether emit is disabled
+ * @yields {CompilationResult} - The result of the declaration step, containing either declaration diagnostics or emitted output
  */
 function* declarationStep(program: Program<SyntheticProjectId>, declaration: boolean, noEmit: boolean) {
 	if (!declaration) { return {} }
@@ -223,5 +224,4 @@ export class CompilationContext implements Disposable {
 	#clearNotifications() {
 		this.#notifications = { changed: [], created: [], deleted: [] };
 	}
-
 }

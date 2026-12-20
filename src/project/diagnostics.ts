@@ -1,9 +1,9 @@
-import { Logger } from '../logger';
-import { Paths } from '../paths';
-import { TypeCheckError } from '../errors';
-import { newLine } from '../constants';
+import { Logger } from '../logging/logger';
+import { Paths } from '../shared/paths';
+import { TypeCheckError } from '../shared/errors';
+import { newLine } from '../shared/constants';
 import { formatDiagnostics, formatDiagnosticsWithColorAndContext } from 'typescript/sync';
-import type { AbsolutePath } from '../@types';
+import type { AbsolutePath } from '../shared/types';
 import type { Diagnostic, FormatDiagnosticsHost } from 'typescript/sync';
 
 /** Host shared by configuration and type-check diagnostic formatting. */

@@ -3,9 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
-import type { AbsolutePath } from 'src/@types';
-import { discoverLocalDependencies } from 'src/plugins/plugin-dependencies';
-import { TestHelper } from '../scripts/test-helper';
+import type { AbsolutePath } from '../../src/shared/types';
+import { discoverLocalDependencies } from '../../src/plugins/plugin-dependencies';
+import { TestHelper } from '../helpers/test-helper';
 
 describe('discoverLocalDependencies', () => {
 	const compilerOptions = { module: ModuleKind.ESNext, moduleResolution: ModuleResolutionKind.Bundler };

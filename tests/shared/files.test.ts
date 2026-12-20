@@ -1,0 +1,221 @@
+import { describe, it, expect, expectTypeOf, vi, beforeEach, afterEach } from 'vitest';
+
+vi.mock('node:fs/promises', async () => {
+	const memfs = await import('memfs');
+	return memfs.fs.promises;
+});
+
+import { vol } from 'memfs';
+import { Files } from '../../src/shared/files';
+import type { AbsolutePath, Path } from '../../src/shared/types';
+
+beforeEach(() => { vol.reset() });
+afterEach(() => { vol.reset() });
+
+describe('Files', () => {
+	describe('exists', () => {
+		it('returns true for an existing file', async () => {
+			vol.mkdirSync('/test', { recursive: true });
+			vol.writeFileSync('/test/file.txt', 'content');
+			expect(await Files.exists('/test/file.txt' as Path)).toBe(true);
+		});
+
+		it('returns true for an existing directory', async () => {
+			vol.mkdirSync('/test/dir', { recursive: true });
+			expect(await Files.exists('/test/dir' as Path)).toBe(true);
+		});
+
+		it('returns false for non-existent path', async () => {
+			expect(await Files.exists('/non-existent' as Path)).toBe(false);
+		});
+
+		it('returns true for nested paths', async () => {
+			vol.mkdirSync('/a/b/c', { recursive: true });
+			vol.writeFileSync('/a/b/c/file.txt', 'content');
+			expect(await Files.exists('/a/b/c/file.txt' as Path)).toBe(true);
+		});
+
+		it('re-throws non-ENOENT errors', async () => {
+			const fsp = await import('node:fs/promises');
+			const accessSpy = vi.spyOn(fsp, 'access').mockRejectedValueOnce(Object.assign(new Error('EACCES'), { code: 'EACCES' }));
+			await expect(Files.exists('/any' as Path)).rejects.toThrow('EACCES');
+			accessSpy.mockRestore();
+		});
+	});
+
+	describe('empty', () => {
+		it('removes all files in a directory', async () => {
+			vol.fromJSON({
+				'/dir/file1.txt': 'a',
+				'/dir/file2.txt': 'b',
+				'/dir/sub/file3.txt': 'c',
+			});
+			await Files.empty('/dir' as Path);
+			const remaining = vol.readdirSync('/dir');
+			expect(remaining).toHaveLength(0);
+		});
+
+		it('does nothing if directory does not exist', async () => {
+			await expect(Files.empty('/non-existent' as Path)).resolves.toBeUndefined();
+		});
+
+		it('creates the directory when it does not exist', async () => {
+			await Files.empty('/fresh-dir' as Path);
+			expect(vol.existsSync('/fresh-dir')).toBe(true);
+		});
+
+		it('returns early for an already empty directory', async () => {
+			vol.mkdirSync('/empty-dir', { recursive: true });
+			await expect(Files.empty('/empty-dir' as Path)).resolves.toBeUndefined();
+			expect(vol.existsSync('/empty-dir')).toBe(true);
+		});
+
+		it('re-throws non-ENOENT errors from readdir', async () => {
+			const readdirSpy = vi.spyOn(Files, 'readDirectory').mockRejectedValueOnce(Object.assign(new Error('EACCES'), { code: 'EACCES' }));
+			await expect(Files.empty('/any' as Path)).rejects.toThrow('EACCES');
+			readdirSpy.mockRestore();
+		});
+	});
+
+	describe('write', () => {
+		it('writes data to a file', async () => {
+			vol.mkdirSync('/output', { recursive: true });
+			await Files.write('/output/file.txt' as Path, 'hello world');
+			expect(vol.readFileSync('/output/file.txt', 'utf8')).toBe('hello world');
+		});
+
+		it('ensures the target directory for each write', async () => {
+			const fsp = await import('node:fs/promises');
+			const mkdirSpy = vi.spyOn(fsp, 'mkdir');
+			const directory = `/cached-${Date.now().toString(36)}`;
+
+			await Files.write(`${directory}/first.txt` as Path, 'one');
+			await Files.write(`${directory}/second.txt` as Path, 'two');
+
+			expect(vol.readFileSync(`${directory}/first.txt`, 'utf8')).toBe('one');
+			expect(vol.readFileSync(`${directory}/second.txt`, 'utf8')).toBe('two');
+			expect(mkdirSpy.mock.calls.filter(([path]) => path === directory).length).toBe(2);
+			mkdirSpy.mockRestore();
+		});
+
+		it('creates parent directories if they do not exist', async () => {
+			vol.mkdirSync('/', { recursive: true });
+			await Files.write('/deep/nested/dir/file.txt' as Path, 'data');
+			expect(vol.readFileSync('/deep/nested/dir/file.txt', 'utf8')).toBe('data');
+		});
+	});
+
+	describe('writeFiles', () => {
+		it('writes multiple files in parallel', async () => {
+			const fsp = await import('node:fs/promises');
+			const mkdirSpy = vi.spyOn(fsp, 'mkdir');
+			const written = await Files.writeFiles('/' as AbsolutePath, [
+				{ path: '/batch/a.txt' as AbsolutePath, data: 'a' },
+				{ path: '/batch/b.txt' as AbsolutePath, data: Buffer.from('b') },
+				{ path: '/batch/nested/c.txt' as AbsolutePath, data: 'c' },
+			]);
+
+			expect(vol.readFileSync('/batch/a.txt', 'utf8')).toBe('a');
+			expect(vol.readFileSync('/batch/b.txt', 'utf8')).toBe('b');
+			expect(vol.readFileSync('/batch/nested/c.txt', 'utf8')).toBe('c');
+			expect(written).toEqual([
+				{ path: 'batch/a.txt', size: 1 },
+				{ path: 'batch/b.txt', size: 1 },
+				{ path: 'batch/nested/c.txt', size: 1 },
+			]);
+			expect(mkdirSpy.mock.calls.filter(([path]) => path === '/batch')).toHaveLength(1);
+			expect(mkdirSpy.mock.calls.filter(([path]) => path === '/batch/nested')).toHaveLength(1);
+			mkdirSpy.mockRestore();
+		});
+
+		it('does nothing for empty write sets', async () => {
+			await expect(Files.writeFiles('/' as AbsolutePath, [])).resolves.toEqual([]);
+		});
+
+		it('limits concurrency for large write sets', async () => {
+			const concurrencyCap = 32;
+			let activeWrites = 0;
+			let maxActiveWrites = 0;
+			let releaseWrites!: () => void;
+			const gate = new Promise<void>((resolve) => { releaseWrites = resolve });
+
+			const fsp = await import('node:fs/promises');
+			const writeSpy = vi.spyOn(fsp, 'writeFile').mockImplementation(async () => {
+				activeWrites += 1;
+				maxActiveWrites = Math.max(maxActiveWrites, activeWrites);
+				await gate;
+				activeWrites -= 1;
+			});
+
+			const writes = Array.from({ length: concurrencyCap * 2 }, (_, index) => ({
+				path: `/batch/${index.toString()}.txt` as AbsolutePath,
+				data: `${index.toString()}`,
+			}));
+
+			const pendingWriteFiles = Files.writeFiles('/' as AbsolutePath, writes);
+			try {
+				await vi.waitFor(() => { expect(maxActiveWrites).toBe(concurrencyCap) });
+				releaseWrites();
+				await pendingWriteFiles;
+			} finally {
+				releaseWrites();
+				writeSpy.mockRestore();
+			}
+		});
+	});
+
+	describe('chmod', () => {
+		it('updates file mode bits', async () => {
+			await Files.write('/mode/file.sh' as AbsolutePath, '#!/usr/bin/env node\n');
+			await Files.chmod('/mode/file.sh' as AbsolutePath, 0o755);
+			const stats = vol.statSync('/mode/file.sh');
+			expect(Number(stats.mode) & 0o777).toBe(0o755);
+		});
+	});
+
+	describe('hasShebang', () => {
+		it('detects shebangs at the start of a file', () => {
+			expect(Files.hasShebang('#!/usr/bin/env node\nconsole.log("hi");')).toBe(true);
+			expect(Files.hasShebang('console.log("hi");')).toBe(false);
+		});
+	});
+
+	describe('read', () => {
+		it('requires an absolute filesystem path', () => {
+			expectTypeOf<Parameters<typeof Files.read>[0]>().toEqualTypeOf<AbsolutePath>();
+		});
+
+		it('reads file contents as string', async () => {
+			vol.fromJSON({ '/test/file.txt': 'hello world' });
+			const result = await Files.read('/test/file.txt' as AbsolutePath);
+			expect(result).toBe('hello world');
+		});
+	});
+
+	describe('readDirectory', () => {
+		it('lists directory contents', async () => {
+			vol.fromJSON({
+				'/dir/a.txt': 'a',
+				'/dir/b.txt': 'b',
+				'/dir/c.txt': 'c',
+			});
+			const result = await Files.readDirectory('/dir' as AbsolutePath);
+			expect(result.sort()).toEqual(['a.txt', 'b.txt', 'c.txt']);
+		});
+
+		it('returns Dirent objects recursively when requested', async () => {
+			vol.fromJSON({ '/dir/a.txt': 'a', '/dir/sub/b.txt': 'b' });
+			const result = await Files.readDirectory('/dir' as AbsolutePath, { withFileTypes: true, recursive: true });
+			const files = result.filter((entry) => entry.isFile()).map((entry) => entry.name).sort();
+			expect(files).toEqual(['a.txt', 'b.txt']);
+		});
+
+		it('returns Buffer names when encoding is buffer', async () => {
+			vol.fromJSON({ '/dir/a.txt': 'a' });
+			const result = await Files.readDirectory('/dir' as AbsolutePath, { encoding: 'buffer' });
+			expect(Buffer.isBuffer(result[0])).toBe(true);
+			expect(result[0].toString()).toBe('a.txt');
+		});
+	});
+
+});

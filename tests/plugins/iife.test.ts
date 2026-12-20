@@ -1,10 +1,10 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { join } from 'node:path';
 import { build } from 'esbuild';
-import { createIifePluginHandle } from 'src/plugins/iife';
-import type { IifePluginHandle } from 'src/plugins/iife';
+import { createIifePluginHandle } from '../../src/plugins/iife';
+import type { IifePluginHandle } from '../../src/plugins/iife';
 import type { BuildResult, PluginBuild } from 'esbuild';
-import { TestHelper } from '../scripts/test-helper';
+import { TestHelper } from '../helpers/test-helper';
 
 type OnEndCallback = Parameters<PluginBuild['onEnd']>[0];
 

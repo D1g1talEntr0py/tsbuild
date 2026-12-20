@@ -2,12 +2,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { resolvePlugins } from 'src/plugins/resolve-plugin';
+import { resolvePlugins } from '../../src/plugins/resolve-plugin';
 import { toRootedFilePath } from 'typescript/path';
-import { TestHelper } from '../scripts/test-helper';
+import { TestHelper } from '../helpers/test-helper';
 import type { Plugin } from 'esbuild';
 import type { CompilerOptions } from 'typescript/sync';
-import type { AbsolutePath } from 'src/@types';
+import type { AbsolutePath } from '../../src/shared/types';
 
 const projectDir = '/test-project' as AbsolutePath;
 const scopeOptions = { namespace: 'test-resolve-plugin', tsconfigPath: '/test-project/tsconfig.json' as AbsolutePath, compilerOptions: {} as CompilerOptions, api: TestHelper.api };
@@ -33,6 +33,11 @@ describe('resolvePlugins', () => {
 			const second: Plugin = { name: 'second', setup: vi.fn() };
 			const result = await resolvePlugins([ validPlugin, second ], projectDir, scopeOptions);
 			expect(result.plugins).toEqual([ validPlugin, second ]);
+		});
+
+		it('treats arrays as plugin references even when they have name and setup properties', async () => {
+			const plugin: Plugin = Object.assign([], { name: 'array-plugin', setup: vi.fn() });
+			await expect(resolvePlugins([ plugin ], projectDir, scopeOptions)).rejects.toThrow('Invalid plugin reference');
 		});
 
 		it('accepts Plugin objects with extra metadata or inherited required properties', async () => {
@@ -133,6 +138,11 @@ describe('resolvePlugins', () => {
 	});
 
 	describe('error handling', () => {
+		it('rejects an invalid direct plugin object', async () => {
+			// @ts-expect-error Invalid plugin objects must be rejected at runtime too.
+			await expect(resolvePlugins([{ name: 'missing-setup' }], projectDir, scopeOptions)).rejects.toThrow('Invalid plugin object');
+		});
+
 		it('throws ConfigurationError when module cannot be found', async () => {
 			await expect(resolvePlugins([ 'nonexistent-plugin-xyzzy' ], projectDir, scopeOptions))
 				.rejects.toThrow('Failed to load plugin "nonexistent-plugin-xyzzy"');

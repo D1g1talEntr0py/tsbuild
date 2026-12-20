@@ -5,11 +5,10 @@ import { promisify } from 'node:util';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
-import { pathToFileURL } from 'node:url';
-import { TypeScriptProject } from '../../src/type-script-project';
-import { Paths } from '../../src/paths';
-import { processManager } from '../../src/process-manager';
-import { TestHelper } from '../scripts/test-helper';
+import { TypeScriptProject } from '../../src/project/type-script-project';
+import { Paths } from '../../src/shared/paths';
+import { processManager } from '../../src/runtime/process-manager';
+import { TestHelper } from '../helpers/test-helper';
 
 describe('TypeScriptProject - Integration Builds', () => {
 	let cleanup: (() => Promise<void>) | undefined;

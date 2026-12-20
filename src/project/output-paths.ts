@@ -1,8 +1,8 @@
-import { Paths } from '../paths';
-import { FileExtension } from '../constants';
-import { ConfigurationError } from '../errors';
+import { Paths } from '../shared/paths';
+import { FileExtension } from '../shared/constants';
+import { ConfigurationError } from '../shared/errors';
 import { everyOutputInBatches } from './output-checks';
-import type { AbsolutePath, PathDescriptor } from '../@types';
+import type { AbsolutePath, PathDescriptor } from '../shared/types';
 
 /** Validates output paths with project-lifetime caching of canonical protected inputs. */
 export class OutputPathValidator {

@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
-import { Files } from '../files';
-import { isErrnoException } from '../errors';
+import { Files } from '../shared/files';
+import { isMissingPathError } from '../shared/errors';
 import type { WatchrStats, FileSystemEvent } from '@d1g1tal/watchr';
-import type { AbsolutePath, Closable, PendingFileChange } from '../@types';
+import type { AbsolutePath, Closable } from '../shared/types';
+import type { PendingFileChange } from './types';
 
 type ContentChangeSnapshot = { size: number; modifiedTimeMs: number };
 type ContentChangeState = { digest: string; stats?: ContentChangeSnapshot };
@@ -441,9 +442,7 @@ export class RebuildQueue implements Closable, Disposable {
 		} catch (error) {
 			if (this.#stopped) { return false }
 
-			const code = isErrnoException(error) ? error.code : undefined;
-
-			if (code === 'ENOENT') {
+			if (isMissingPathError(error)) {
 				if (this.#pendingChangeVersions.get(path) === version) { this.#pendingChangeStats.delete(path) }
 
 				return false;

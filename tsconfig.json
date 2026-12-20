@@ -16,8 +16,7 @@
 		"exactOptionalPropertyTypes": false,
 		"lib": [ "ESNext" ],
 		"types": [ "node" ],
-		"module": "preserve",
-		"paths": { "src/*": [ "./src/*" ] }
+		"module": "preserve"
 	},
 	"include": [ "./src" ],
   "tsbuild": { "env": { "tsbuild_version": "${process.env.npm_package_version}" } }
