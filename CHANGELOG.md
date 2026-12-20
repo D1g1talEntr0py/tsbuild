@@ -1,3 +1,43 @@
+# [4.0.0](https://github.com/D1g1talEntr0py/tsbuild/compare/v3.2.0...v4.0.0) (2026-12-20)
+
+* fix(config)!: unify project and CLI option resolution ([da936c3](https://github.com/D1g1talEntr0py/tsbuild/commit/da936c34ce624b38271b8007bcfe3554abc46b6e))
+* refactor(build)!: remove cross-process build caching ([8978088](https://github.com/D1g1talEntr0py/tsbuild/commit/8978088c42132f30c3dfbc7bba745b43c2cc0698))
+* refactor(core)!: migrate build pipeline to TypeScript 7 snapshots ([88a19ad](https://github.com/D1g1talEntr0py/tsbuild/commit/88a19ad05037e1553bc81919723fa3da747f6052))
+* refactor(core)!: migrate build pipeline to TypeScript 7 snapshots ([a500ad8](https://github.com/D1g1talEntr0py/tsbuild/commit/a500ad8fad0a4298edc78f1970c8c4cf2fc0945c))
+
+### Bug Fixes
+
+* **compiler:** honor configured TypeScript targets ([127e70b](https://github.com/D1g1talEntr0py/tsbuild/commit/127e70b71290c74ead194ec5a98d7600483de570))
+* **dts:** emit shared declarations at stable paths ([d8c0770](https://github.com/D1g1talEntr0py/tsbuild/commit/d8c0770ed7ae718a314fa301b4af485e9920749c))
+* **errors:** preserve cross-realm errors ([ba63434](https://github.com/D1g1talEntr0py/tsbuild/commit/ba63434909ff52374abe0dcf94e88fce4effb653))
+* **errors:** preserve cross-realm errors ([ad174f8](https://github.com/D1g1talEntr0py/tsbuild/commit/ad174f8190caf9d97613a0ced0acc9a9ec08e621))
+* **lifecycle:** drain project resources before closing ([3e84cca](https://github.com/D1g1talEntr0py/tsbuild/commit/3e84ccabefce320d2f2215c926a0fb3b7cc5db35))
+* **paths:** harden path and output resolution ([d8fb5a7](https://github.com/D1g1talEntr0py/tsbuild/commit/d8fb5a7ab519d46c158f317c7ed622a039fef3b7))
+* **watch:** dispatch ordinary edits promptly and serialize rebuilds ([3f4c460](https://github.com/D1g1talEntr0py/tsbuild/commit/3f4c460c1c265e6bea31c36ff507f60b52050dc3))
+* **watch:** report rebuild failures without stopping queue ([184e0c8](https://github.com/D1g1talEntr0py/tsbuild/commit/184e0c8ce074b87566880fe8f58ac09816b8bcc8))
+
+### Features
+
+* **build:** support recursive and inferred entry points ([d5f56a6](https://github.com/D1g1talEntr0py/tsbuild/commit/d5f56a6044440d39f1464bb013ea360246a1c856))
+* **core:** modularize the API, reports, and declarations ([f953a3e](https://github.com/D1g1talEntr0py/tsbuild/commit/f953a3e042688682cd42411400983b5c033f8523))
+
+### Performance Improvements
+
+* **bench:** measure build process-tree RSS ([7fb8763](https://github.com/D1g1talEntr0py/tsbuild/commit/7fb8763bf530d635591543a5dc13979cbc4575ea))
+* **bench:** record latest benchmark measurements ([0fa213c](https://github.com/D1g1talEntr0py/tsbuild/commit/0fa213ca1328328e6db6d8cf3ebbd92b52b0d54d))
+* **bench:** refresh benchmark tooling and measurements ([9dd31ad](https://github.com/D1g1talEntr0py/tsbuild/commit/9dd31adce738e6d77614ee42e9192af32e1944dd))
+* **cli:** enable Node module compile cache ([c0c0069](https://github.com/D1g1talEntr0py/tsbuild/commit/c0c0069df4e43b1be6bbaf2b96011d2174b14a12))
+* **dts:** add declaration quality benchmark ([4ace145](https://github.com/D1g1talEntr0py/tsbuild/commit/4ace14538423613a1ee88ee921c9493a36e60af9))
+* **dts:** add declaration quality benchmark ([37ec4d9](https://github.com/D1g1talEntr0py/tsbuild/commit/37ec4d92a9c2a9e9e739aa5138f75e1c81c72779))
+* **profile:** measure high-complexity type-checking ([cbb3028](https://github.com/D1g1talEntr0py/tsbuild/commit/cbb3028d3d6429614080d13a2120bd2fa62d8437))
+
+### BREAKING CHANGES
+
+* Remove --force/-f and --clearCache/-c; non-watch builds always type-check and emit when output is enabled.
+* Require TypeScript >=7.1.0-0; TypeScript 5 and 6 are no longer supported.
+* Require TypeScript >=7.1.0-0; TypeScript 5 and 6 are no longer supported.
+* TypeScriptProject no longer accepts CLI options as a third constructor argument; pass them under `cli` in the second options object.
+
 # [3.2.0](https://github.com/D1g1talEntr0py/tsbuild/compare/v3.1.0...v3.2.0) (2026-11-21)
 
 ### Bug Fixes
