@@ -6,9 +6,6 @@ import type { Expand } from './utility-types';
 /** A boolean check that narrows an unknown value to `T`. */
 export type TypePredicate<T> = (value: unknown) => value is T;
 
-/** Available compilation strategies for shape and tuple guards. */
-export const CompilationStrategy = { auto: 'auto', generated: 'generated', interpreted: 'interpreted' } as const;
-
 /** Selects how a guard is compiled, not how each value is checked. */
 export type CompilationStrategy = typeof CompilationStrategy[keyof typeof CompilationStrategy];
 
@@ -73,6 +70,9 @@ type CompiledShapes = {
 	specialized?: TypePredicate<unknown>;
 };
 
+/** Available compilation strategies for shape and tuple guards. */
+export const CompilationStrategy = { Automatic: 'auto', Generated: 'generated', Interpreted: 'interpreted' } as const;
+
 /**
  * Determines whether code generation is available.
  * @remarks This checks whether the JavaScript environment supports dynamic code generation using the `Function` constructor.
@@ -87,16 +87,15 @@ const canGenerateCode = (() => {
 /**
  * Validates an explicit strategy without probing code generation for 'auto' or 'interpreted'.
  * @param strategy The requested compilation strategy.
- * @param guard The guard factory to name in diagnostics.
  */
-const validateStrategy = (strategy: CompilationStrategy, guard: 'predicateOfShape' | 'predicateOfTuple') => {
-	if (strategy !== CompilationStrategy.auto && strategy !== CompilationStrategy.generated && strategy !== CompilationStrategy.interpreted) {
-		throw new TypeError(`${guard} strategy must be "auto", "generated", or "interpreted".`);
+const validateStrategy = (strategy: CompilationStrategy): CompilationStrategy => {
+	if (strategy !== CompilationStrategy.Automatic && strategy !== CompilationStrategy.Generated && strategy !== CompilationStrategy.Interpreted) {
+		throw new TypeError('Compilation strategy must be "auto", "generated", or "interpreted"');
 	}
 
-	if (strategy === CompilationStrategy.generated && !canGenerateCode) {
-		throw new EvalError(`${guard} requires code generation for the "generated" strategy.`);
-	}
+	if (strategy === CompilationStrategy.Generated && !canGenerateCode) { throw new EvalError('The "generated" strategy requires code generation.') }
+
+	return strategy;
 };
 
 /**
@@ -104,7 +103,7 @@ const validateStrategy = (strategy: CompilationStrategy, guard: 'predicateOfShap
  * @param strategy The desired compilation strategy.
  * @returns The resolved compilation strategy.
  */
-const resolveStrategy = (strategy: CompilationStrategy) => strategy === CompilationStrategy.auto ? (canGenerateCode ? CompilationStrategy.generated : CompilationStrategy.interpreted) : strategy;
+const resolveStrategy = (strategy: CompilationStrategy) => strategy === CompilationStrategy.Automatic ? (canGenerateCode ? CompilationStrategy.Generated : CompilationStrategy.Interpreted) : strategy;
 
 /**
  * Attempts to inline a type predicate for a given value.
@@ -179,7 +178,7 @@ export function optional<const F extends ShapeField>(field: F): OptionalField<Sh
 	 * @returns `true` if the value matches the field schema, otherwise `false`.
 	 */
 	const validate = (value: unknown): value is ShapeFieldValue<F> => {
-		check ??= predicateOfShape(field as ShapeSchema, { strategy: CompilationStrategy.interpreted });
+		check ??= predicateOfShape(field as ShapeSchema, CompilationStrategy.Interpreted);
 
 		return check(value);
 	};
@@ -222,16 +221,15 @@ const createGenerator = () => {
 
 	// With no key, the value is already a local (array or tuple element).
 	const appendPredicate = (predicate: TypePredicate<unknown>, value: string, key?: string, optional = false) => {
-		const check = predicate;
 		const property = key === undefined ? value : `${value}[${key}]`;
-		const operand = key !== undefined && (optional || check === isPrimitive) ? local() : property;
-		const inline = inlinePredicate(check, operand);
+		const operand = key !== undefined && (optional || predicate === isPrimitive) ? local() : property;
+		const inline = inlinePredicate(predicate, operand);
 
 		if (key !== undefined && !optional && (inline?.presenceRequired ?? true)) { expressions.push(`if (!(${key} in ${value})) return false;`) }
 
 		if (operand !== property) { expressions.push(`const ${operand} = ${property};`) }
 
-		expressions.push(`if (${optional ? `${operand} !== void 0 && ` : ''}!(${inline?.expression ?? `${bind(check)}(${operand})`})) return false;`);
+		expressions.push(`if (${optional ? `${operand} !== void 0 && ` : ''}!(${inline?.expression ?? `${bind(predicate)}(${operand})`})) return false;`);
 	};
 
 	const build = <T>(): TypePredicate<T> => {
@@ -260,21 +258,20 @@ const createGenerator = () => {
  * unless a schema field is an accessor or an array element is inherited.
  * Inlined type checks that reject undefined and nested shapes read properties directly, including on proxies.
  * @param definition Fields described by primitive constructors, predicates, nested shapes, or one-element arrays.
- * @param options Use 'auto' (default), require 'generated', or avoid code generation with 'interpreted'.
+ * @param strategy The compilation strategy to use.
  * @throws {TypeError} If the schema is invalid or the strategy is unknown.
  * @throws {EvalError} If 'generated' is requested but the runtime blocks code generation.
  * @returns A reusable predicate that narrows matching values to the inferred schema.
  */
-export function predicateOfShape<const S extends ShapeSchema>(definition: S, options?: TypeGuardOptions): TypePredicate<ShapeSchemaValue<S>>;
-export function predicateOfShape(definition: object, { strategy = CompilationStrategy.auto }: TypeGuardOptions = {}): TypePredicate<unknown> {
+export function predicateOfShape<const S extends ShapeSchema>(definition: S, strategy?: CompilationStrategy): TypePredicate<ShapeSchemaValue<S>>;
+export function predicateOfShape(definition: object, strategy: CompilationStrategy = CompilationStrategy.Automatic): TypePredicate<unknown> {
 	if (definition === null || typeof definition !== 'object') { throw new TypeError('A shape definition must be a non-array object or a single-element array schema.') }
 
-	validateStrategy(strategy, 'predicateOfShape');
+	strategy = validateStrategy(strategy);
 
 	const cached = compiledShapes.get(definition);
-	const cachedPredicate = cached !== undefined ? (cached.specialized ?? cached[resolveStrategy(strategy)]) : undefined;
 
-	return cachedPredicate ?? compileShape(definition, strategy, cached);
+	return (cached !== undefined ? (cached.specialized ?? cached[resolveStrategy(strategy)]) : undefined) ?? compileShape(definition, strategy, cached);
 }
 
 /**
@@ -372,17 +369,17 @@ function compileShape(definition: object, strategy: CompilationStrategy, cached?
 
 	// Delay the auto probe until we know a dedicated primitive array loop cannot be used.
 	const engine = resolveStrategy(strategy);
-	if (engine === CompilationStrategy.interpreted) {
+	if (engine === CompilationStrategy.Interpreted) {
 		const typePredicateCache = new WeakMap<object, TypePredicate<unknown>>();
 		const active = new Set<object>();
 
 		/**
-		 * Compiles a nested shape definition once and reuses it for shared references.
+		 * Compiles a nested shape once and reuses it for shared references.
 		 * @param current The nested object to compile.
 		 * @param parentPath The path to the nested object in the shape hierarchy.
 		 * @returns The cached shape predicate.
 		 */
-		const compileNested = (current: object, parentPath: string) => {
+		const compileNested = (current: object, parentPath: string): TypePredicate<unknown> => {
 			const cached = typePredicateCache.get(current);
 
 			if (cached !== undefined) { return cached }
@@ -581,7 +578,7 @@ function compileShape(definition: object, strategy: CompilationStrategy, cached?
 	};
 
 	/**
-	 * Compiles a shape definition referenced more than once into a single shared predicate.
+	 * Compiles a repeated shape definition once and reuses it for shared references.
 	 * @param current The shared object to compile.
 	 * @param parentPath The path to the first reference in the shape hierarchy.
 	 * @returns The cached shape predicate.
@@ -690,21 +687,21 @@ function compileShape(definition: object, strategy: CompilationStrategy, cached?
  * Optional elements may be `undefined` but still count toward the exact tuple length.
  * Object and array elements are compiled and frozen individually by predicateOfShape using the selected strategy.
  * @param elements An array of primitive constructors, predicates, nested shapes, or one-element array schemas.
- * @param options Use 'auto' (default), require 'generated', or avoid code generation with 'interpreted'.
+ * @param strategy Use 'auto' (default), require 'generated', or avoid code generation with 'interpreted'.
  * @throws {TypeError} If `elements` is not a valid array, a field is invalid, or the strategy is unknown.
  * @throws {EvalError} If 'generated' is requested but the runtime blocks code generation.
  * @returns A reusable predicate that narrows arrays of exactly matching length and element types.
  */
-export function predicateOfTuple<const T extends readonly ShapeField[]>(elements: T, { strategy = CompilationStrategy.auto }: TypeGuardOptions = {}): TypePredicate<TupleValue<T>> {
+export function predicateOfTuple<const T extends readonly ShapeField[]>(elements: T, strategy: CompilationStrategy = CompilationStrategy.Automatic): TypePredicate<TupleValue<T>> {
 	if (!isArray(elements)) { throw new TypeError('predicateOfTuple elements must be an array.') }
-
-	validateStrategy(strategy, 'predicateOfTuple');
 
 	// A proxy can report a non-numeric length. Only embed a valid array length in generated code.
 	const length = elements.length;
+
+	// Ensure the tuple length is a valid 32-bit unsigned integer.
 	if (!Number.isInteger(length) || length < 0 || length > 0xffff_ffff) { throw new TypeError('predicateOfTuple elements must have a valid array length.') }
 
-	const engine = resolveStrategy(strategy);
+	const resolvedStrategy = resolveStrategy(validateStrategy(strategy));
 
 	/**
 	 * Compiles an individual tuple element into a type predicate.
@@ -721,12 +718,12 @@ export function predicateOfTuple<const T extends readonly ShapeField[]>(elements
 		const predicate = primitivePredicate(element);
 		if (predicate !== undefined) { return predicate }
 
-		if (element !== null && typeof element === 'object') { return predicateOfShape(element, { strategy: engine }) }
+		if (element !== null && typeof element === 'object') { return predicateOfShape(element, resolvedStrategy) }
 
 		throw new TypeError(`Tuple element at index ${index} must be a primitive constructor, predicate, or nested shape.`);
 	};
 
-	if (engine === CompilationStrategy.interpreted) {
+	if (resolvedStrategy === CompilationStrategy.Interpreted) {
 		const checks: TypePredicate<unknown>[] = [];
 
 		for (let i = 0; i < length; i++) { checks.push(compileElement(elements[i], i)) }

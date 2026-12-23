@@ -10,7 +10,7 @@
 import { isAbsolute } from 'node:path';
 import { bench, do_not_optimize, group, run, summary } from 'mitata';
 import { loadFallback, usesGeneratedCode } from './load';
-import { predicateOfShape, predicateOfTuple, optional } from '../src/shared/type-guard';
+import { CompilationStrategy, predicateOfShape, predicateOfTuple, optional } from '../src/shared/type-guard';
 import { isRecord } from '../src/shared/type-predicates';
 import { Paths } from '../src/shared/paths';
 import type { ShapeDefinition } from '../src/shared/type-guard';
@@ -185,7 +185,7 @@ summary(() => {
 
 	group('optional nested shape, half present × 1000', () => {
 		bench('generated', checkAll(predicateOfShape(optionalNestedShape), profiles));
-		bench('interpreted', checkAll(predicateOfShape(optionalNestedShape, { strategy: 'interpreted' }), profiles));
+		bench('interpreted', checkAll(predicateOfShape(optionalNestedShape, CompilationStrategy.Interpreted), profiles));
 		bench('fallback', checkAll(fallback.predicateOfShape(fallbackOptionalNestedShape), profiles));
 		bench('hand-written', checkAll(handOptionalProfile, profiles));
 	});
@@ -198,7 +198,7 @@ summary(() => {
 
 	group('tuple [string, flat shape] × 1000', () => {
 		bench('generated', checkAll(predicateOfTuple([String, shape]), userTuples));
-		bench('interpreted', checkAll(predicateOfTuple([String, shape], { strategy: 'interpreted' }), userTuples));
+		bench('interpreted', checkAll(predicateOfTuple([String, shape], CompilationStrategy.Interpreted), userTuples));
 		bench('fallback', checkAll(fallback.predicateOfTuple([String, shape]), userTuples));
 		bench('hand-written', checkAll(handUserTuple, userTuples));
 	});
@@ -228,7 +228,7 @@ summary(() => {
 	group('compiling a tuple with a flat shape element', () => {
 		const create = () => [String, { name: String, age: Number, active: Boolean }] as const;
 		bench('generated', compileFresh(create, predicateOfTuple));
-		bench('interpreted', compileFresh(create, (schema) => predicateOfTuple(schema, { strategy: 'interpreted' })));
+		bench('interpreted', compileFresh(create, (schema) => predicateOfTuple(schema, CompilationStrategy.Interpreted)));
 		bench('fallback', compileFresh(create, fallback.predicateOfTuple));
 	});
 

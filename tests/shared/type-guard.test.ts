@@ -3,10 +3,10 @@ import { runInNewContext } from 'node:vm';
 import { CompilationStrategy, predicateOfShape, predicateOfTuple, optional } from '../../src/shared/type-guard';
 import { isArray, isArrayBuffer, isBigInt, isBoolean, isFunction, isNull, isNumber, isPrimitive, isRecord, isString, isSymbol, isUndefined } from '../../src/shared/type-predicates';
 import { Paths } from '../../src/shared/paths';
-import type { TypeGuardOptions, TypePredicate } from '../../src/shared/type-guard';
+import type { TypePredicate } from '../../src/shared/type-guard';
 import type { RelativePath } from '../../src/shared/types';
 
-const strategies = [ CompilationStrategy.generated, CompilationStrategy.interpreted ] as const;
+const strategies = [ CompilationStrategy.Generated, CompilationStrategy.Interpreted ] as const;
 
 describe('type-guard primitive predicates', () => {
 	it.each([
@@ -116,7 +116,7 @@ describe('shape predicates', () => {
 		[ 'function', isFunction, () => {}, {} ]
 	])('inlines %s predicates in shape checks', (_name, predicate, matching, nonMatching) => {
 		for (const strategy of strategies) {
-			const isValue = predicateOfShape({ value: predicate as TypePredicate<unknown> }, { strategy });
+			const isValue = predicateOfShape({ value: predicate as TypePredicate<unknown> }, strategy);
 
 			expect(isValue({ value: matching })).toBe(true);
 			expect(isValue({ value: nonMatching })).toBe(false);
@@ -238,7 +238,7 @@ describe('shape predicates', () => {
 		expect(Object.isFrozen(nested)).toBe(false);
 		expect(Object.isFrozen(invalid)).toBe(false);
 
-		const isProfile = predicateOfShape({ profile: optional(nested) }, { strategy: 'interpreted' });
+		const isProfile = predicateOfShape({ profile: optional(nested) }, CompilationStrategy.Interpreted);
 
 		expect(isProfile({})).toBe(true);
 		expect(isProfile({ profile: { active: true } })).toBe(true);
@@ -382,8 +382,8 @@ describe('shape predicates', () => {
 			expect(isStringArray(['Ada', 1])).toBe(false);
 			expect(isEntry(['plugin', { enabled: true }])).toBe(true);
 			expect(isEntry(['plugin', []])).toBe(false);
-			expect(() => fallback.predicateOfShape({ id: Number }, { strategy: 'generated' })).toThrow(EvalError);
-			expect(() => fallback.predicateOfTuple([String, Number], { strategy: 'generated' })).toThrow('requires code generation');
+			expect(() => fallback.predicateOfShape({ id: Number }, fallback.CompilationStrategy.Generated)).toThrow(EvalError);
+			expect(() => fallback.predicateOfTuple([String, Number], fallback.CompilationStrategy.Generated)).toThrow('requires code generation');
 		} finally {
 			globalThis.Function = RealFunction;
 			vi.resetModules();
@@ -411,7 +411,7 @@ describe.each(strategies)('%s shape checks', (strategy) => {
 	it('validates shape and array schemas shared by several fields', () => {
 		const address = { street: String, city: String, zip: optional(String) };
 		const tags = [ String ] as const;
-		const isOrder = predicateOfShape({ billing: address, shipping: address, history: [ address ], tags, labels: tags }, { strategy });
+		const isOrder = predicateOfShape({ billing: address, shipping: address, history: [ address ], tags, labels: tags }, strategy);
 		const valid = { street: 'Main', city: 'Town' };
 
 		expect(isOrder({ billing: valid, shipping: valid, history: [ valid ], tags: [ 'a' ], labels: [] })).toBe(true);
@@ -422,9 +422,9 @@ describe.each(strategies)('%s shape checks', (strategy) => {
 
 	it('validates nested arrays, predicate elements and optional elements', () => {
 		const isPositive = (value: unknown): value is number => typeof value === 'number' && value > 0;
-		const isMatrix = predicateOfShape([ [ Number ] ], { strategy });
-		const isPositiveList = predicateOfShape([ isPositive ], { strategy });
-		const isKeyed = predicateOfShape({ key: Symbol, ids: [ optional(BigInt) ] }, { strategy });
+		const isMatrix = predicateOfShape([ [ Number ] ], strategy);
+		const isPositiveList = predicateOfShape([ isPositive ], strategy);
+		const isKeyed = predicateOfShape({ key: Symbol, ids: [ optional(BigInt) ] }, strategy);
 
 		expect(isMatrix([ [ 1, 2 ], [] ])).toBe(true);
 		expect(isMatrix([ [ 1 ], [ '2' ] ])).toBe(false);
@@ -441,28 +441,67 @@ describe.each(strategies)('%s shape checks', (strategy) => {
 		const tree: Record<string, unknown> = {};
 		tree['children'] = [ tree ];
 
-		expect(() => predicateOfShape({ nested: { value: 1 } } as never, { strategy })).toThrow('"nested.value" must be a primitive constructor');
-		expect(() => predicateOfShape([ 1 ] as never, { strategy })).toThrow('"<root>[]" must be a primitive constructor');
-		expect(() => predicateOfShape({ tags: [ 1 ] } as never, { strategy })).toThrow('"tags[]" must be a primitive constructor');
-		expect(() => predicateOfShape(tree as never, { strategy })).toThrow('cyclic');
+		expect(() => predicateOfShape({ nested: { value: 1 } } as never, strategy)).toThrow('"nested.value" must be a primitive constructor');
+		expect(() => predicateOfShape([ 1 ] as never, strategy)).toThrow('"<root>[]" must be a primitive constructor');
+		expect(() => predicateOfShape({ tags: [ 1 ] } as never, strategy)).toThrow('"tags[]" must be a primitive constructor');
+		expect(() => predicateOfShape(tree as never, strategy)).toThrow('cyclic');
 	});
 });
 
 describe('shape compilation', () => {
+	it('exposes the supported strategy names and their runtime values', () => {
+		expect(CompilationStrategy).toEqual({ Automatic: 'auto', Generated: 'generated', Interpreted: 'interpreted' });
+		expectTypeOf<CompilationStrategy>().toEqualTypeOf<'auto' | 'generated' | 'interpreted'>();
+	});
+
 	it('caches guards by schema identity and resolved strategy', () => {
 		const schema = { name: String, profile: { active: Boolean } };
 		const generated = predicateOfShape(schema);
-		const interpreted = predicateOfShape(schema, { strategy: 'interpreted' });
+		const interpreted = predicateOfShape(schema, CompilationStrategy.Interpreted);
 
-		expect(predicateOfShape(schema, { strategy: 'generated' })).toBe(generated);
-		expect(predicateOfShape(schema, { strategy: 'interpreted' })).toBe(interpreted);
+		expect(predicateOfShape(schema, CompilationStrategy.Generated)).toBe(generated);
+		expect(predicateOfShape(schema, CompilationStrategy.Interpreted)).toBe(interpreted);
+		expect(predicateOfShape(schema, CompilationStrategy.Automatic)).toBe(generated);
 		expect(predicateOfShape(schema)).toBe(generated);
 		expect(interpreted).not.toBe(generated);
 		expect(predicateOfShape({ name: String, profile: { active: Boolean } })).not.toBe(generated);
 		const array = [ String ] as const;
-		const isStringArray = predicateOfShape(array, { strategy: 'interpreted' });
+		const isStringArray = predicateOfShape(array, CompilationStrategy.Interpreted);
 		expect(predicateOfShape(array)).toBe(isStringArray);
-		expect(predicateOfShape(array, { strategy: 'generated' })).toBe(isStringArray);
+		expect(predicateOfShape(array, CompilationStrategy.Generated)).toBe(isStringArray);
+	});
+
+	it('compiles a repeated interpreted schema only once, including array and optional references', () => {
+		let reads = 0;
+		const shared = { get value() { reads++; return String } };
+		const array = [ shared ] as const;
+		const isShared = predicateOfShape({ first: shared, second: shared, third: optional(shared), list: array, other: array }, CompilationStrategy.Interpreted);
+
+		expect(reads).toBe(1);
+		expect(isShared({ first: { value: 'a' }, second: { value: 'b' }, list: [ { value: 'c' } ], other: [] })).toBe(true);
+		expect(isShared({ first: { value: 'a' }, second: { value: 1 }, list: [], other: [] })).toBe(false);
+		expect(Object.isFrozen(array)).toBe(true);
+	});
+
+	it('generates a repeated shared schema only once per distinct reference', () => {
+		const RealFunction = globalThis.Function;
+		let generated = 0;
+		globalThis.Function = new Proxy(RealFunction, {
+			construct: (target, args) => { generated++; return Reflect.construct(target, args) }
+		});
+
+		try {
+			const shared = { x: Number, y: Number, z: Number };
+			const middle = { left: shared, right: shared };
+			const isShared = predicateOfShape({ left: middle, right: middle }, CompilationStrategy.Generated);
+			const valid = { left: { x: 1, y: 2, z: 3 }, right: { x: 4, y: 5, z: 6 } };
+
+			expect(generated).toBe(3);
+			expect(isShared({ left: valid, right: valid })).toBe(true);
+			expect(isShared({ left: valid, right: { ...valid, right: { x: 4, y: 5, z: '6' } } })).toBe(false);
+		} finally {
+			globalThis.Function = RealFunction;
+		}
 	});
 
 	it('recompiles schemas whose fields are accessors', () => {
@@ -492,7 +531,9 @@ describe('shape compilation', () => {
 	});
 
 	it('rejects unknown strategies', () => {
-		expect(() => predicateOfShape({ name: String }, { strategy: 'eval' as never })).toThrow('strategy must be');
+		expect(() => predicateOfShape({ name: String }, 'eval' as never)).toThrow('Compilation strategy must be');
+		expect(() => predicateOfShape({ name: String }, { strategy: 'generated' } as never)).toThrow('Compilation strategy must be');
+		expect(() => predicateOfShape({ name: String }, null as never)).toThrow('Compilation strategy must be');
 	});
 
 	it('never generates code for the interpreted strategy', () => {
@@ -503,9 +544,9 @@ describe('shape compilation', () => {
 		});
 
 		try {
-			const isUser = predicateOfShape({ name: String, tags: [ { id: Number } ] }, { strategy: 'interpreted' });
-			const isOptionalUser = predicateOfShape({ profile: optional({ active: Boolean }) }, { strategy: 'interpreted' });
-			const isTuple = predicateOfTuple([String, optional({ active: Boolean })], { strategy: 'interpreted' });
+			const isUser = predicateOfShape({ name: String, tags: [ { id: Number } ] }, CompilationStrategy.Interpreted);
+			const isOptionalUser = predicateOfShape({ profile: optional({ active: Boolean }) }, CompilationStrategy.Interpreted);
+			const isTuple = predicateOfTuple([String, optional({ active: Boolean })], CompilationStrategy.Interpreted);
 
 			expect(isUser({ name: 'Ada', tags: [ { id: 1 } ] })).toBe(true);
 			expect(isUser({ name: 'Ada', tags: [ { id: '1' } ] })).toBe(false);
@@ -515,33 +556,36 @@ describe('shape compilation', () => {
 			expect(isTuple([ 'Ada', undefined ])).toBe(true);
 			expect(isTuple([ 'Ada', { active: true } ])).toBe(true);
 			expect(isTuple([ 'Ada', { active: 'true' } ])).toBe(false);
-			expect(() => predicateOfTuple([String, { active: Boolean }], { strategy: 'generated' })).toThrow(EvalError);
+			expect(() => predicateOfTuple([String, { active: Boolean }], CompilationStrategy.Generated)).toThrow(EvalError);
 		} finally {
 			globalThis.Function = RealFunction;
 		}
 	});
 
 	it('validates tuple compilation strategies', () => {
-		const isStrategyField = predicateOfTuple([{ strategy: String }], { strategy: 'interpreted' });
+		const isStrategyField = predicateOfTuple([{ strategy: String }], CompilationStrategy.Interpreted);
 
 		expectTypeOf(isStrategyField).toEqualTypeOf<TypePredicate<[{ strategy: string }]>>();
 		expect(isStrategyField([{ strategy: 'interpreted' }])).toBe(true);
 		expect(isStrategyField([{ strategy: 1 }])).toBe(false);
-		expect(() => predicateOfTuple([String], { strategy: 'eval' } as never)).toThrow('strategy must be');
-		expect(() => predicateOfTuple([String, { active: Boolean }], { strategy: 'generated' })).not.toThrow();
+		expect(() => predicateOfTuple([String], 'eval' as never)).toThrow('Compilation strategy must be');
+		expect(() => predicateOfTuple([String], { strategy: 'generated' } as never)).toThrow('Compilation strategy must be');
+		expect(() => predicateOfTuple([String], null as never)).toThrow('Compilation strategy must be');
+		expect(() => predicateOfTuple([String, { active: Boolean }], CompilationStrategy.Generated)).not.toThrow();
 	});
 });
 
 describe('tuple predicates', () => {
 	const isEntry = predicateOfTuple([String, isRecord]);
 
-	it('does not treat empty options as a tuple element', () => {
-		const options: TypeGuardOptions = {};
-		const isStringTuple = predicateOfTuple([String], options);
+	it('defaults to automatic compilation when the strategy is omitted or undefined', () => {
+		const isStringTuple = predicateOfTuple([String], undefined);
 
 		expectTypeOf(isStringTuple).toEqualTypeOf<TypePredicate<[string]>>();
 		expect(isStringTuple(['x'])).toBe(true);
 		expect(isStringTuple(['x', {}])).toBe(false);
+		expect(predicateOfShape({ name: String }, undefined)({ name: 'Ada' })).toBe(true);
+		expect(predicateOfTuple([String], CompilationStrategy.Automatic)(['x'])).toBe(true);
 	});
 
 	it('narrows arrays with exactly matching length and element types', () => {
@@ -604,7 +648,7 @@ describe('tuple predicates', () => {
 		const fields = new Proxy([String], { get: (target, key) => key === 'length' ? '1' : Reflect.get(target, key) });
 
 		for (const strategy of strategies) {
-			expect(() => predicateOfTuple(fields, { strategy })).toThrow('valid array length');
+			expect(() => predicateOfTuple(fields, strategy)).toThrow('valid array length');
 		}
 	});
 
