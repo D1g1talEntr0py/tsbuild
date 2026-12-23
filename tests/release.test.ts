@@ -146,6 +146,25 @@ describe('release eligibility', () => {
 	});
 });
 
+describe('release freshness gate', () => {
+	beforeEach(() => {
+		const remote = join(fixture, 'remote.git');
+		run('git', ['init', '--bare', '--initial-branch=main', remote]);
+		run('git', ['remote', 'add', 'origin', remote]);
+		run('git', ['push', '--quiet', 'origin', 'main']);
+	});
+
+	it.each(['freshness', 'recheck'])('%s proceeds only while the tested commit is the tip of main', (step) => {
+		const tested = commit('fix: tested');
+		run('git', ['push', '--quiet', 'origin', 'main']);
+		expect(stepOutput(step, { HEAD_SHA: tested })).toEqual({ current: 'true' });
+		commit('fix: newer');
+		run('git', ['push', '--quiet', 'origin', 'main']);
+		run('git', ['checkout', '--quiet', '--detach', tested]);
+		expect(stepOutput(step, { HEAD_SHA: tested })).toEqual({ current: 'false' });
+	});
+});
+
 describe('release version handling', () => {
 	function mockCliff(output: string, status = 0, stderr = ''): NodeJS.ProcessEnv {
 		const bin = join(fixture, 'bin');

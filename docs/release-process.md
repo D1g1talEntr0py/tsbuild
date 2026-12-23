@@ -47,18 +47,20 @@ The commit messages on `main` are what determines eligibility. With a **squash m
 
 ### 5. Automated Release
 
-The `publish.yml` workflow runs on pushes to `main` and can also be started manually from `main`. It serializes releases and:
+The `publish.yml` workflow does not run on pushes directly. It starts only after the `CI` workflow completes **successfully** for a push to `main`, checks out the exact commit CI tested, and serializes releases. It skips cleanly when CI failed or when `main` has already moved past the tested commit (the newer commit's CI run triggers its own release). Otherwise it:
 
 1. Fetches all Git history and tags and checks commits since the latest stable release tag for eligibility.
 2. Calculates the next version using `git cliff --bumped-version`; empty or unchanged results are skipped.
 3. Installs dependencies and runs `pnpm audit`, `pnpm lint`, `pnpm type-check`, and `pnpm test:coverage`.
 4. Generates release notes from unreleased commits and regenerates the **full** `CHANGELOG.md` from Git history.
 5. Updates `package.json` without an automatic npm Git tag, then runs `pnpm build --minify`, `pnpm pack`, and package-content validation.
-6. Publishes to npm with provenance via Trusted Publishing.
-7. Commits `CHANGELOG.md` and `package.json` to `main` with `[skip ci]`, tags the commit, and pushes both.
+6. Rechecks that the tested commit is still the tip of `main`, then publishes to npm with provenance via Trusted Publishing.
+7. Commits `CHANGELOG.md` and `package.json` on top of the tested commit with `[skip ci]`, tags it, and atomically pushes the branch and tag.
 8. Creates a GitHub release with the notes and the package artifact.
 
 Non-release-only pushes do not modify the changelog or package version; their commits are included when a subsequent release regenerates the full history.
+
+To retry a release, re-run the latest `CI` run for `main` from the Actions tab; a successful re-run triggers the release again. There is no manual Release trigger, so CI cannot be bypassed.
 
 ### 6. Verify
 
@@ -83,6 +85,7 @@ The workflow checks the commit subjects and breaking footers shown by `git log` 
 
 **No release was created after merging:**
 - Only `feat`, `fix`, `perf`, `revert`, and conventional commits marked breaking trigger releases. `refactor` alone does not release.
+- The release runs only after `CI` succeeds for that push. Check that the CI run passed and that no newer commit landed on `main` before it finished.
 
 **Wrong version bump:**
 - Check the actual commit subject and footer on `main`. `feat` bumps minor, `fix`/`perf`/`revert` bump patch, and breaking commits bump major, even for other types.

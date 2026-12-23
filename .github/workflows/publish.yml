@@ -1,9 +1,10 @@
 name: Release
 
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
-  workflow_dispatch:
 
 permissions:
   contents: write
@@ -17,26 +18,48 @@ concurrency:
 
 jobs:
   release:
-    if: github.ref == 'refs/heads/main'
+    # Only release a commit that CI tested successfully on a push to this repository's main branch.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     environment: npm
     defaults:
       run:
         shell: bash
+    env:
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
+      - id: freshness
+        name: Confirm the tested commit is still the tip of main
+        run: |
+          git fetch --quiet origin main
+          if [[ $(git rev-parse FETCH_HEAD) == "$HEAD_SHA" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "main has moved past $HEAD_SHA; the newer commit's CI run will trigger its own release."
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: taiki-e/install-action@v2
+        if: steps.freshness.outputs.current == 'true'
         with:
           tool: git-cliff@2.14.2
       - uses: pnpm/action-setup@v6
+        if: steps.freshness.outputs.current == 'true'
       - uses: actions/setup-node@v7
+        if: steps.freshness.outputs.current == 'true'
         with:
           node-version: 'lts/*'
           cache: pnpm
       - id: eligibility
         name: Check commits since the latest release tag
+        if: steps.freshness.outputs.current == 'true'
         run: |
           node --input-type=module <<'NODE'
           import { appendFileSync } from 'node:fs';
@@ -157,11 +180,22 @@ jobs:
           for file in package/dist/index.js package/dist/index.d.ts package/dist/cli.js package/schema.json package/README.md package/CHANGELOG.md package/LICENSE; do
             tar -tzf "$artifact" | grep -Fxq "$file"
           done
-      - name: Publish to npm
+      - id: recheck
+        name: Recheck that the tested commit is still the tip of main
         if: steps.version.outputs.version != ''
+        run: |
+          git fetch --quiet origin main
+          if [[ $(git rev-parse FETCH_HEAD) == "$HEAD_SHA" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "main has moved past $HEAD_SHA; skipping publish so the newer commit is released instead."
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Publish to npm
+        if: steps.recheck.outputs.current == 'true'
         run: pnpm publish --no-git-checks --provenance
       - name: Commit and tag the release
-        if: steps.version.outputs.version != ''
+        if: steps.recheck.outputs.current == 'true'
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
@@ -170,9 +204,9 @@ jobs:
           git add CHANGELOG.md package.json
           git commit -m "chore(release): $VERSION [skip ci]"
           git tag "v$VERSION"
-          git push origin main --tags
+          git push --atomic origin HEAD:refs/heads/main "refs/tags/v$VERSION"
       - name: Create GitHub release
-        if: steps.version.outputs.version != ''
+        if: steps.recheck.outputs.current == 'true'
         env:
           VERSION: ${{ steps.version.outputs.version }}
           GH_TOKEN: ${{ github.token }}
