@@ -168,7 +168,9 @@ jobs:
           pnpm build --minify
           pnpm pack
           artifact="d1g1tal-tsbuild-$VERSION.tgz"
-          tar -tzf "$artifact"
+          # List once: piping tar into `grep -q` breaks the pipe when grep exits early, which fails under pipefail.
+          contents=$(tar -tzf "$artifact")
+          echo "$contents"
           tar -xOzf "$artifact" package/package.json | node --input-type=module -e '
             import assert from "node:assert/strict";
             let text = "";
@@ -178,7 +180,7 @@ jobs:
             assert.equal(pkg.version, process.env.VERSION);
           '
           for file in package/dist/index.js package/dist/index.d.ts package/dist/cli.js package/schema.json package/README.md package/CHANGELOG.md package/LICENSE; do
-            tar -tzf "$artifact" | grep -Fxq "$file"
+            grep -Fxq "$file" <<< "$contents" || { echo "Missing $file in $artifact" >&2; exit 1; }
           done
       - id: recheck
         name: Recheck that the tested commit is still the tip of main
