@@ -15,7 +15,7 @@ export default defineConfig({ ignores: [ 'node_modules/**', 'tests/**', 'dist/**
 	languageOptions: {
 		parser: tslint.parser,
 		parserOptions: {
-			project: true,
+			projectService: true,
 			ecmaFeatures: {	impliedStrict: true	},
 			tsconfigRootDir: import.meta.dirname,
 			allowAutomaticSingleRunInference: true,

@@ -62,21 +62,21 @@
     "perf:profile": "tsnode ./scripts/profile.ts"
   },
   "dependencies": {
-    "@d1g1tal/tsnode": "^1.5.1",
+    "@d1g1tal/tsnode": "^1.5.2",
     "@d1g1tal/watchr": "^6.0.0",
     "esbuild": "^0.28.2",
-    "magic-string": "^1.5.1"
+    "magic-string": "^1.5.3"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.17.0",
-    "eslint-plugin-jsdoc": "^65.8.7",
+    "eslint-plugin-jsdoc": "^65.9.2",
     "memfs": "^4.80.1",
     "mitata": "^1.0.34",
-    "typescript": "7.1.2",
-    "typescript-eslint": "^8.76.0",
+    "typescript": "^7.2.0-dev.20261217.1",
+    "typescript-eslint": "^8.77.0",
     "typescript6": "npm:@typescript/typescript6@^6.0.2",
     "vitest": "^5.1.2"
   },
