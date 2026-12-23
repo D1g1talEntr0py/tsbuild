@@ -66,6 +66,7 @@
 
 ## Commits (Only When Asked)
 - Conventional Commits: `type(scope): lowercase description`.
-- Release-impacting: `feat`, `fix`, `refactor`, `perf`, `revert`.
+- Release-impacting: `feat` (minor), `fix`/`perf`/`revert` (patch), and any conventional commit with `!` or a `BREAKING CHANGE:`/`BREAKING-CHANGE:` footer (major).
+- `refactor` and all other commit types are included in the changelog but do not independently trigger releases. See `docs/release-process.md`.
 - Other allowed: `docs`, `style`, `test`, `build`, `ci`, `chore`.
 - Use `!` for breaking changes; keep related changes grouped; commit body uses real newline-separated bullets (no escaped `\n`).

@@ -707,6 +707,8 @@ tsbuild builds itself. Development scripts run the TypeScript sources directly v
 
 Contributions and feedback are welcome. This is a personal project, so response times may vary, but issues and pull requests will be reviewed.
 
+Use Conventional Commits; see the [release process](docs/release-process.md) for the commit types that trigger releases and how to preview the changelog.
+
 ## License
 
 MIT

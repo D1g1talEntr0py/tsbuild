@@ -1,0 +1,56 @@
+[changelog]
+header = """
+# Changelog
+
+All notable changes to this project are documented here.
+"""
+body = """
+{% if version -%}
+## [{{ version | trim_start_matches(pat="v") }}]({{ self::remote_url() }}/{% if previous.version %}compare/{{ previous.version }}...{{ version }}{% else %}commits/{{ version }}{% endif %}) - {{ timestamp | date(format="%Y-%m-%d") }}
+{% else -%}
+## [Unreleased]
+{% endif -%}
+{% for group in ["Breaking Changes", "Features", "Bug Fixes", "Performance Improvements", "Reverts", "Documentation", "Styles", "Chores", "Code Refactoring", "Tests", "Build System", "Continuous Integration", "Other Changes"] -%}
+{% for commit in commits | filter(attribute="group", value=group) -%}
+{% if loop.first %}
+### {{ group }}
+{% endif -%}
+* {% if commit.scope %}**{{ commit.scope }}:** {% endif %}{{ commit.message | split(pat="\n") | first }} ([{{ commit.id | truncate(length=7, end="") }}]({{ self::remote_url() }}/commit/{{ commit.id }}))
+{% if commit.breaking_description and commit.breaking_description != commit.message %}  * {{ commit.breaking_description }}
+{% endif -%}
+{% endfor -%}
+{% endfor -%}
+{% macro remote_url() -%}
+https://github.com/{{ remote.github.owner }}/{{ remote.github.repo }}
+{%- endmacro %}
+"""
+trim = true
+
+[git]
+conventional_commits = true
+filter_unconventional = false
+split_commits = false
+filter_commits = false
+tag_pattern = "^v[0-9]+\\.[0-9]+\\.[0-9]+$"
+commit_parsers = [
+  { message = "^[^\\s():!]+(?:\\([^()]+\\))?!:", group = "Breaking Changes" },
+  { footer = "^BREAKING[- ]CHANGE:", group = "Breaking Changes" },
+  { message = "^feat(?:\\([^()]+\\))?:", group = "Features" },
+  { message = "^fix(?:\\([^()]+\\))?:", group = "Bug Fixes" },
+  { message = "^perf(?:\\([^()]+\\))?:", group = "Performance Improvements" },
+  { message = "^revert(?:\\([^()]+\\))?:", group = "Reverts" },
+  { message = "^docs(?:\\([^()]+\\))?:", group = "Documentation" },
+  { message = "^style(?:\\([^()]+\\))?:", group = "Styles" },
+  { message = "^chore(?:\\([^()]+\\))?:", group = "Chores" },
+  { message = "^refactor(?:\\([^()]+\\))?:", group = "Code Refactoring" },
+  { message = "^test(?:\\([^()]+\\))?:", group = "Tests" },
+  { message = "^build(?:\\([^()]+\\))?:", group = "Build System" },
+  { message = "^ci(?:\\([^()]+\\))?:", group = "Continuous Integration" },
+  { message = ".*", group = "Other Changes" }
+]
+sort_commits = "oldest"
+
+[bump]
+features_always_bump_minor = true
+breaking_always_bump_major = true
+initial_tag = "v0.1.0"

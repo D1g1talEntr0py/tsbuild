@@ -2,7 +2,7 @@
 
 ## Overview
 
-This project uses [semantic-release](https://github.com/semantic-release/semantic-release) with [Conventional Commits](https://www.conventionalcommits.org). The version number, changelog, npm publish, and GitHub release are all determined automatically from commit messages. There are no manual version bumps.
+This project uses [git-cliff](https://git-cliff.org/) and [Conventional Commits](https://www.conventionalcommits.org). The workflow calculates the version from commits since the latest stable `v` tag, regenerates the full changelog from Git history, publishes to npm, and creates a GitHub release. There are no manual version bumps.
 
 ## Step-by-Step: Making a Release
 
@@ -14,42 +14,24 @@ git checkout -b feat/my-feature
 
 ### 2. Commit Using Conventional Commit Messages
 
-Every commit message must follow the format:
-
-```
-type(optional-scope): description
-```
-
-**Types that trigger a release:**
+Use `type(optional-scope): description`. To enable the commit-message hook locally, run `git config core.hooksPath .githooks`.
 
 | Type | Bump | Example |
 |---|---|---|
 | `feat` | Minor (`1.x.0`) | `feat: add watch mode` |
 | `fix` | Patch (`1.0.x`) | `fix: resolve path edge case` |
 | `perf` | Patch (`1.0.x`) | `perf: cache module resolution` |
-| `refactor` | Patch (`1.0.x`) | `refactor: simplify bundler` |
 | `revert` | Patch (`1.0.x`) | `revert: undo feature X` |
 
-**Types that do NOT trigger a release:**
+Any conventional type with `!` (for example `refactor(core)!: remove an API`) or a `BREAKING CHANGE:` / `BREAKING-CHANGE:` footer triggers a **major** bump (`x.0.0`). The footer must be separated from the subject or body by a blank line, or follow another footer:
 
-| Type | Example |
-|---|---|
-| `docs` | `docs: update README` |
-| `style` | `style: fix formatting` |
-| `chore` | `chore: update deps` |
-| `test` | `test: add bundler tests` |
-| `build` | `build: update esbuild config` |
-| `ci` | `ci: fix workflow` |
+```text
+feat: drop old runtime support
 
-**Breaking changes** (major bump `x.0.0`):
-
-Add `!` after the type, or include a `BREAKING CHANGE:` footer:
-
+BREAKING CHANGE: Minimum Node.js version is now 24.11.1.
 ```
-feat!: drop Node 18 support
 
-BREAKING CHANGE: Minimum Node.js version is now 20.16.0.
-```
+`docs`, `style`, `chore`, `refactor`, `test`, `build`, `ci`, and other types do **not** trigger releases on their own. They still appear in the changelog when a later release occurs. Unconventional commits are also included under **Other Changes**. The changelog includes all commits, including release commits; no types are filtered out.
 
 ### 3. Push and Open a Pull Request
 
@@ -57,57 +39,56 @@ BREAKING CHANGE: Minimum Node.js version is now 20.16.0.
 git push -u origin feat/my-feature
 ```
 
-Open a PR targeting `main`. The CI workflow runs lint, type-check, tests, and build across Node.js 24 and 26. All checks must pass.
+Open a PR targeting `main`. CI runs lint, type-check, tests/coverage, and build across Node.js 24 and 26. All checks must pass.
 
 ### 4. Merge to `main`
 
-Merge the PR (squash or merge commit — both work). The commit message(s) on `main` are what semantic-release reads, so:
+The commit messages on `main` are what determines eligibility. With a **squash merge**, edit the squash message to retain the correct conventional type, scope, and breaking marker/footer. With a **merge commit**, each individual commit is analyzed. Use the conventional format for all commits, even if they do not independently release.
 
-- **Squash merge**: Edit the squash commit message to use the correct conventional commit format.
-- **Merge commit**: Each individual commit on the branch is analyzed, so they should all follow the format.
+### 5. Automated Release
 
-### 5. Automated Release (Hands-Off)
+The `publish.yml` workflow runs on pushes to `main` and can also be started manually from `main`. It serializes releases and:
 
-After the merge, the `publish.yml` workflow triggers automatically and does everything:
+1. Fetches all Git history and tags and checks commits since the latest stable release tag for eligibility.
+2. Calculates the next version using `git cliff --bumped-version`; empty or unchanged results are skipped.
+3. Installs dependencies and runs `pnpm audit`, `pnpm lint`, `pnpm type-check`, and `pnpm test:coverage`.
+4. Generates release notes from unreleased commits and regenerates the **full** `CHANGELOG.md` from Git history.
+5. Updates `package.json` without an automatic npm Git tag, then runs `pnpm build --minify`, `pnpm pack`, and package-content validation.
+6. Publishes to npm with provenance via Trusted Publishing.
+7. Commits `CHANGELOG.md` and `package.json` to `main` with `[skip ci]`, tags the commit, and pushes both.
+8. Creates a GitHub release with the notes and the package artifact.
 
-1. Analyzes all commits since the last git tag
-2. Determines the version bump (or skips if no release-worthy commits)
-3. Updates `CHANGELOG.md` with grouped release notes
-4. Bumps `version` in `package.json`
-5. Publishes to npm with provenance attestation via Trusted Publishers
-6. Commits `CHANGELOG.md` and `package.json` back to `main` with `[skip ci]`
-7. Creates a git tag (e.g., `v1.2.0`)
-8. Creates a GitHub Release with the release notes
+Non-release-only pushes do not modify the changelog or package version; their commits are included when a subsequent release regenerates the full history.
 
 ### 6. Verify
 
-- Check the [Actions tab](../../actions) for the workflow run
-- Check [npm](https://www.npmjs.com/package/@d1g1tal/tsbuild) for the published version
-- Check [Releases](../../releases) for the GitHub release
+- Check the [Actions tab](../../actions) for the workflow run.
+- Check [npm](https://www.npmjs.com/package/@d1g1tal/tsbuild) for the published version.
+- Check [Releases](../../releases) for the GitHub release and artifact.
 
-## Dry Run (Local Testing)
+## Local Preview
 
-To preview what semantic-release would do without actually publishing:
+Install the same git-cliff version as CI (`2.14.2`). From the repository root, run:
 
 ```sh
-npx semantic-release --dry-run
+git log "$(git describe --tags --abbrev=0)..HEAD" --format='%s%n%b'
+git cliff --github-repo D1g1talEntr0py/tsbuild --bumped-version
+git cliff --github-repo D1g1talEntr0py/tsbuild --unreleased --strip header
+git cliff --github-repo D1g1talEntr0py/tsbuild
 ```
 
-This requires `GITHUB_TOKEN` to be set in your environment (for reading tags/commits).
+The workflow checks the commit subjects and breaking footers shown by `git log` before using git-cliff's version: git-cliff itself can suggest a patch for arbitrary commits. The last two commands print output without modifying the changelog. To preview a specific upcoming version, add `--tag vX.Y.Z` to those two commands. Set `GITHUB_TOKEN` if you encounter GitHub API rate limits.
 
 ## Troubleshooting
 
 **No release was created after merging:**
-- The commits on `main` don't include any release-worthy types. Only `feat`, `fix`, `perf`, `refactor`, and `revert` trigger releases.
+- Only `feat`, `fix`, `perf`, `revert`, and conventional commits marked breaking trigger releases. `refactor` alone does not release.
 
 **Wrong version bump:**
-- Check the commit messages. A `feat` always bumps minor, a `fix`/`refactor`/`perf` always bumps patch, and `BREAKING CHANGE` always bumps major.
+- Check the actual commit subject and footer on `main`. `feat` bumps minor, `fix`/`perf`/`revert` bump patch, and breaking commits bump major, even for other types.
 
 **npm publish failed:**
-- Verify the `npm` environment exists in the repo's GitHub Settings → Environments.
-- Verify Trusted Publishing is configured on npmjs.com for this repo and the `publish.yml` workflow.
+- Verify the `npm` environment exists in GitHub Settings → Environments and that Trusted Publishing is configured on npmjs.com for this repository and the `publish.yml` workflow.
 
 **npm published, but GitHub Release is missing:**
-- Re-run the failed `Release` workflow run. The workflow now checks the latest tag and auto-creates a missing GitHub release.
-- If needed, manually trigger `Release` from the Actions tab (`workflow_dispatch`) to run the same recovery path.
-- If GitHub API is degraded, create the release manually from the existing tag (for example `vX.Y.Z`) and then re-run the workflow later.
+- The workflow publishes before committing/tagging and creating the GitHub release. Inspect the failed run and create the missing GitHub release from the existing tag if npm already published; do not rerun a publish of the same version. If the tag is also missing, first verify the npm version and coordinate with the maintainer before retrying or manually tagging the release commit.

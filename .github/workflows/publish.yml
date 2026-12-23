@@ -11,69 +11,174 @@ permissions:
   pull-requests: write
   id-token: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   release:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: npm
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: git-cliff@2.14.2
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: 'lts/*'
           cache: pnpm
-      - run: sudo npm install -g npm@latest
-      - run: pnpm install --frozen-lockfile
-      - id: semantic_release
-        run: npx -y -p semantic-release -p @semantic-release/changelog -p @semantic-release/git -p @semantic-release/exec semantic-release
-        continue-on-error: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - id: backfill_release
-        if: always()
-        uses: actions/github-script@v9
-        with:
-          script: |
-            const { execSync } = require('node:child_process');
-
-            const tag = execSync('git describe --tags --abbrev=0', { encoding: 'utf8' }).trim();
-            core.info(`Latest tag at/behind HEAD: ${tag}`);
-
-            try {
-              await github.rest.repos.getReleaseByTag({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                tag,
-              });
-
-              core.info(`Release for ${tag} already exists.`);
-              core.setOutput('created', 'false');
-              return;
-            } catch (error) {
-              if (error.status !== 404) {
-                throw error;
-              }
-            }
-
-            core.warning(`Release for ${tag} is missing. Creating it now.`);
-
-            await github.rest.repos.createRelease({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              tag_name: tag,
-              name: tag,
-              generate_release_notes: true,
-              draft: false,
-              prerelease: false,
-            });
-
-            core.setOutput('created', 'true');
-
-      - name: Fail when semantic-release failed without recovery
-        if: steps.semantic_release.outcome == 'failure' && steps.backfill_release.outputs.created != 'true'
+      - id: eligibility
+        name: Check commits since the latest release tag
         run: |
-          echo "semantic-release failed and no missing GitHub release was recovered."
-          exit 1
+          node --input-type=module <<'NODE'
+          import { appendFileSync } from 'node:fs';
+          import { execFileSync } from 'node:child_process';
+
+          const git = (...args) => execFileSync('git', args, { encoding: 'utf8' });
+          const latestTag = git('tag', '--merged', 'HEAD', '--list', 'v[0-9]*', '--sort=-version:refname')
+            .split(/\r?\n/).find(tag => /^v[0-9]+\.[0-9]+\.[0-9]+$/.test(tag)) ?? '';
+          const range = latestTag ? `${latestTag}..HEAD` : 'HEAD';
+          const commits = git('log', range, '--format=%B%x00').split('\0')
+            .map(message => message.replace(/^\r?\n/, '').trimEnd()).filter(Boolean);
+          const header = /^([^\s():!]+)(?:\([^()\r\n]+\))?(!)?:[ \t]+\S/;
+          const footer = /^([^\s():!]+|BREAKING CHANGE)(:| #)/;
+          const breakingFooter = /^BREAKING[- ]CHANGE:[ \t]+\S/;
+          const priorities = { patch: 1, minor: 2, major: 3 };
+          let bump = '';
+
+          for (const commit of commits) {
+            const [subject, ...lines] = commit.split(/\r?\n/);
+            const match = header.exec(subject);
+            if (!match) continue;
+            const [, type, marker] = match;
+            let previousBlank = false;
+            let footerSection = false;
+            let breaking = marker === '!';
+            for (const line of lines) {
+              if (breakingFooter.test(line) && (previousBlank || footerSection)) breaking = true;
+              if (footer.test(line) && (previousBlank || footerSection)) footerSection = true;
+              previousBlank = line === '';
+            }
+            if (breaking) {
+              bump = 'major';
+            } else if (type === 'feat' && (priorities[bump] ?? 0) < priorities.minor) {
+              bump = 'minor';
+            } else if (['fix', 'perf', 'revert'].includes(type) && !bump) {
+              bump = 'patch';
+            }
+          }
+
+          appendFileSync(process.env.GITHUB_OUTPUT, `eligible=${Boolean(bump)}\nbump=${bump}\nlatest_tag=${latestTag}\n`);
+          console.log(bump ? `Release eligible: ${bump}` : 'No release-triggering commits since the latest tag.');
+          NODE
+      - id: version
+        name: Determine the next version
+        if: steps.eligibility.outputs.eligible == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          LATEST_TAG: ${{ steps.eligibility.outputs.latest_tag }}
+        run: |
+          bump_log=$(mktemp)
+          trap 'rm -f "$bump_log"' EXIT
+          if version=$(git cliff --github-repo "$GITHUB_REPOSITORY" --bumped-version 2>"$bump_log"); then
+            cat "$bump_log" >&2
+          else
+            status=$?
+            cat "$bump_log" >&2
+            if grep -Fq "There is nothing to bump" "$bump_log"; then
+              echo "No version bump required."
+              exit 0
+            fi
+            exit "$status"
+          fi
+          if grep -Fq "There is nothing to bump" "$bump_log"; then
+            echo "No version bump required."
+            exit 0
+          fi
+          if [[ -z $version ]]; then
+            echo "No version bump returned."
+            exit 0
+          fi
+          version=${version#v}
+          if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid bumped version: $version" >&2
+            exit 1
+          fi
+          if [[ "v$version" == "$LATEST_TAG" || $version == "$(node -p "require('./package.json').version")" ]]; then
+            echo "Version $version is unchanged."
+            exit 0
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Install npm with trusted publishing support
+        if: steps.version.outputs.version != ''
+        run: sudo npm install -g npm@latest
+      - name: Install dependencies and run quality gates
+        if: steps.version.outputs.version != ''
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm audit
+          pnpm lint
+          pnpm type-check
+          pnpm test:coverage
+      - name: Generate release notes and the full changelog
+        if: steps.version.outputs.version != ''
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          git cliff --github-repo "$GITHUB_REPOSITORY" --tag "v$VERSION" --unreleased --strip header --output /tmp/release-notes.md
+          git cliff --github-repo "$GITHUB_REPOSITORY" --tag "v$VERSION" --output CHANGELOG.md
+          npm version "$VERSION" --no-git-tag-version
+      - name: Build and validate the package
+        if: steps.version.outputs.version != ''
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          pnpm build --minify
+          pnpm pack
+          artifact="d1g1tal-tsbuild-$VERSION.tgz"
+          tar -tzf "$artifact"
+          tar -xOzf "$artifact" package/package.json | node --input-type=module -e '
+            import assert from "node:assert/strict";
+            let text = "";
+            for await (const chunk of process.stdin) text += chunk;
+            const pkg = JSON.parse(text);
+            assert.equal(pkg.name, "@d1g1tal/tsbuild");
+            assert.equal(pkg.version, process.env.VERSION);
+          '
+          for file in package/dist/index.js package/dist/index.d.ts package/dist/cli.js package/schema.json package/README.md package/CHANGELOG.md package/LICENSE; do
+            tar -tzf "$artifact" | grep -Fxq "$file"
+          done
+      - name: Publish to npm
+        if: steps.version.outputs.version != ''
+        run: pnpm publish --no-git-checks --provenance
+      - name: Commit and tag the release
+        if: steps.version.outputs.version != ''
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add CHANGELOG.md package.json
+          git commit -m "chore(release): $VERSION [skip ci]"
+          git tag "v$VERSION"
+          git push origin main --tags
+      - name: Create GitHub release
+        if: steps.version.outputs.version != ''
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "GitHub release v$VERSION already exists."
+          else
+            gh release create "v$VERSION" --title "v$VERSION" --notes-file /tmp/release-notes.md "d1g1tal-tsbuild-$VERSION.tgz"
+          fi
