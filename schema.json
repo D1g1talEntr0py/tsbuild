@@ -1,9 +1,9 @@
 {
-  "$id": "https://json.schemastore.org/tsbuild.json",
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://www.schemastore.org/tsbuild.json",
   "title": "tsbuild tsconfig schema extension",
   "description": "Extends the standard tsconfig schema with the tsbuild property.",
-	"type": "object",
+  "type": "object",
   "allOf": [
     {
       "$ref": "https://json.schemastore.org/jsconfig.json"
@@ -25,7 +25,7 @@
       "additionalProperties": false,
       "properties": {
         "entryPoints": {
-          "markdownDescription": "Files that each serve as an input to the bundling algorithm. Can be an array of paths or an object mapping output names to input paths.\n\nWhen omitted, tsbuild auto-infers entry points from the `exports`, `bin`, `main`, or `module` fields in `package.json` by reverse-mapping output paths to source paths. Binary command names do not change the declared output filenames.",
+          "markdownDescription": "Files that each serve as an input to the bundling algorithm. Can be an array of paths or an object mapping output names to input paths.\n\nWhen omitted, tsbuild auto-infers entry points from the `exports`, `bin`, `main`, or `module` fields in `package.json` by reverse-mapping output paths to source paths. For `bin` entries, the declared path determines the output filename, not the command name.",
           "examples": [
             ["./src/index.ts", "./src/cli.ts"],
             { "index": "./src/index.ts", "cli": "./src/cli.ts" }
@@ -48,11 +48,7 @@
         "platform": {
           "description": "Target platform. Auto-detected from tsconfig lib (DOM = browser, no DOM = node). Override if needed.",
           "type": "string",
-          "enum": [
-            "node",
-            "browser",
-            "neutral"
-          ],
+          "enum": ["node", "browser", "neutral"],
           "markdownEnumDescriptions": [
             "Node.js runtime output.",
             "Browser runtime output.",
@@ -71,15 +67,29 @@
           "default": true
         },
         "outputStyle": {
-          "description": "Build report layout. Defaults to 'summary'; an invalid effective value produces a warning and uses the default.",
+          "description": "Layout for the build report. Defaults to 'summary'. The --outputStyle CLI flag overrides this setting.",
           "type": "string",
-          "enum": ["dashboard", "pipeline", "artifacts", "summary", "detailed"],
-          "markdownEnumDescriptions": [
-            "Show a compact status dashboard with phase timings.",
-            "Show the build phases as a numbered pipeline.",
-            "List generated artifacts before build timings.",
-            "Show a minimal summary and generated files.",
-            "Show detailed phases and nested generated files."
+          "oneOf": [
+            {
+              "const": "dashboard",
+              "description": "Show a compact dashboard with phase timings."
+            },
+            {
+              "const": "pipeline",
+              "description": "Show the build phases in a numbered list."
+            },
+            {
+              "const": "artifacts",
+              "description": "List generated files before the build timings."
+            },
+            {
+              "const": "summary",
+              "description": "Show a brief summary and list generated files."
+            },
+            {
+              "const": "detailed",
+              "description": "Show detailed build phases and a nested list of generated files."
+            }
           ],
           "default": "summary",
           "examples": ["summary"]
@@ -87,10 +97,7 @@
         "packages": {
           "description": "Default behavior for node_modules dependencies. 'bundle' includes them in output, 'external' keeps them as imports. When omitted, tsbuild auto-selects based on platform and noExternal.",
           "type": "string",
-          "enum": [
-            "bundle",
-            "external"
-          ],
+          "enum": ["bundle", "external"],
           "markdownEnumDescriptions": [
             "Bundle package contents into output files.",
             "Keep package imports as external specifiers."
@@ -148,6 +155,10 @@
           "additionalProperties": {
             "type": "string"
           }
+        },
+        "minify": {
+          "type": "boolean",
+          "description": "DEPRECATED. Retained for tsbuild versions before 4. Remove this setting and use the --minify CLI flag in tsbuild 4 or later.\nhttps://github.com/D1g1talEntr0py/tsbuild/tree/v4.0.3#cli-commands"
         },
         "sourceMap": {
           "oneOf": [
