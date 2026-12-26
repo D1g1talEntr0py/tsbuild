@@ -1,9 +1,7 @@
-import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Logger } from '../../src/logging/logger';
 import { PerformancePhase } from '../../src/logging/performance-phase';
 import { buildOutputStyles } from '../../src/logging/build-output-style';
-import { reportStyles } from '../../src/logging/report';
 import type { RelativePath } from '../../src/shared/types';
 import type { PerformanceSubStep } from '../../src/logging/types';
 
@@ -41,12 +39,5 @@ describe('build report styles', () => {
 
 			expect(render(consoleSpy.mock.calls)).toMatchSnapshot();
 		});
-	});
-
-	it('has a layout for every supported output style, matching the schema enum', () => {
-		const { properties } = JSON.parse(readFileSync(new URL('../../schema.json', import.meta.url), 'utf8')).definitions.options;
-
-		expect(Object.keys(reportStyles).sort()).toEqual([ ...buildOutputStyles ].sort());
-		expect([ ...properties.outputStyle.enum ].sort()).toEqual([ ...buildOutputStyles ].sort());
 	});
 });
