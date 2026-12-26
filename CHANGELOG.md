@@ -1,11 +1,19 @@
 # Changelog
 
 All notable changes to this project are documented here.
+## [4.0.4](https://github.com/D1g1talEntr0py/tsbuild/compare/v4.0.3...v4.0.4) - 2026-12-26
+
+### Bug Fixes
+* **schema:** update pnpm workspace configuration and schema.json ([d6f45d7](https://github.com/D1g1talEntr0py/tsbuild/commit/d6f45d71b179922917870857a58794fcf9118934))
+* **tests:** add AJV validation for output styles in schema tests instead of testing the internal structure which is completely pointless ([0290ac4](https://github.com/D1g1talEntr0py/tsbuild/commit/0290ac4ed9cb73d983b264cabebfb63089f5f684))
 ## [4.0.3](https://github.com/D1g1talEntr0py/tsbuild/compare/v4.0.2...v4.0.3) - 2026-12-23
 
 ### Bug Fixes
 * **release:** wait for successful ci before publishing ([a9540a8](https://github.com/D1g1talEntr0py/tsbuild/commit/a9540a8c1fbd23320586222838ca27373b635938))
 * **release:** avoid broken pipe when validating package contents ([f2bd207](https://github.com/D1g1talEntr0py/tsbuild/commit/f2bd20705043a0fa6813a9e332675fc64d323e4b))
+
+### Chores
+* **release:** 4.0.3 [skip ci] ([ee9a87e](https://github.com/D1g1talEntr0py/tsbuild/commit/ee9a87ead631183026d102038e87c02051767e2d))
 
 ### Code Refactoring
 * **guards:** pass compilation strategies directly ([94f3ae1](https://github.com/D1g1talEntr0py/tsbuild/commit/94f3ae1a90888bd61b505c9f40df8b1a369ed5f5))
